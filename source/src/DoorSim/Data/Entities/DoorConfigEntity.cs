@@ -104,6 +104,14 @@ public class DoorConfigEntity
     // must resolve to the simulator's stock idle color (Off).
     public string? OsdpDefaultLedColor { get; set; }
 
+    // --- OSDP over IP ---
+    // Stored as a string like Protocol. Null (every pre-existing row) resolves to Serial.
+    public string? OsdpTransport { get; set; }
+
+    public string? OsdpTcpHost { get; set; }
+
+    public int? OsdpTcpPort { get; set; }
+
     // Named arguments throughout: DoorConfiguration is a wide positional record, and two
     // transposed same-typed arguments would compile silently and mis-assign both fields.
     public DoorConfiguration ToDto() => new(
@@ -159,7 +167,12 @@ public class DoorConfigEntity
         OsdpReplyTimeoutMilliseconds,
         Enum.TryParse<OsdpLedColor>(OsdpDefaultLedColor, true, out var ledColor)
             ? ledColor
-            : null);
+            : null,
+        Enum.TryParse<Shared.Models.OsdpTransport>(OsdpTransport, true, out var transport)
+            ? transport
+            : Shared.Models.OsdpTransport.Serial,
+        OsdpTcpHost,
+        OsdpTcpPort);
 
     public static DoorConfigEntity FromDto(DoorConfiguration dto)
     {
@@ -225,5 +238,9 @@ public class DoorConfigEntity
         OsdpConnectionTimeoutSeconds = dto.OsdpConnectionTimeoutSeconds;
         OsdpReplyTimeoutMilliseconds = dto.OsdpReplyTimeoutMilliseconds;
         OsdpDefaultLedColor = dto.OsdpDefaultLedColor?.ToString();
+
+        OsdpTransport = dto.OsdpTransport.ToString();
+        OsdpTcpHost = dto.OsdpTcpHost;
+        OsdpTcpPort = dto.OsdpTcpPort;
     }
 }

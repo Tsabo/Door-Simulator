@@ -68,24 +68,60 @@
                                      Margin="Margin.Dense"
                                      Class="mb-4" />
 
-                    <MudSelect T="string" @bind-Value="_form.OsdpSerialPort"
-                               Label="Serial Port"
+                    <MudSelect T="OsdpTransport" @bind-Value="_form.OsdpTransport"
+                               Label="OSDP Link"
                                Variant="Variant.Outlined"
                                Margin="Margin.Dense"
                                Class="mb-4">
-                        @if (!string.IsNullOrWhiteSpace(_form.OsdpSerialPort) && !_availableSerialPorts.Any(p => string.Equals(p, _form.OsdpSerialPort, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            <MudSelectItem Value="@_form.OsdpSerialPort">@_form.OsdpSerialPort (not detected)</MudSelectItem>
-                        }
-                        @foreach (var port in _availableSerialPorts)
-                        {
-                            <MudSelectItem Value="@port">@port</MudSelectItem>
-                        }
+                        <MudSelectItem Value="@OsdpTransport.Serial">RS-485 serial</MudSelectItem>
+                        <MudSelectItem Value="@OsdpTransport.TcpListen">OSDP over IP — wait for the panel to connect</MudSelectItem>
+                        <MudSelectItem Value="@OsdpTransport.TcpConnect">OSDP over IP — connect out to the panel</MudSelectItem>
                     </MudSelect>
 
+                    @if (_form.OsdpTransport == OsdpTransport.Serial)
+                    {
+                        <MudSelect T="string" @bind-Value="_form.OsdpSerialPort"
+                                   Label="Serial Port"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Class="mb-4">
+                            @if (!string.IsNullOrWhiteSpace(_form.OsdpSerialPort) && !_availableSerialPorts.Any(p => string.Equals(p, _form.OsdpSerialPort, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                <MudSelectItem Value="@_form.OsdpSerialPort">@_form.OsdpSerialPort (not detected)</MudSelectItem>
+                            }
+                            @foreach (var port in _availableSerialPorts)
+                            {
+                                <MudSelectItem Value="@port">@port</MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
+                    else
+                    {
+                        @if (_form.OsdpTransport == OsdpTransport.TcpConnect)
+                        {
+                            <MudTextField @bind-Value="_form.OsdpTcpHost"
+                                          Label="Panel Host"
+                                          Placeholder="e.g. 192.168.1.50"
+                                          HelperText="Host name or IP address of the panel (ACU) that is listening."
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense"
+                                          Class="mb-4" />
+                        }
+
+                        <MudNumericField T="int?" @bind-Value="_form.OsdpTcpPort"
+                                         Label="@(_form.OsdpTransport == OsdpTransport.TcpListen ? "Listen TCP Port" : "Panel TCP Port")"
+                                         Min="1"
+                                         Max="65535"
+                                         Placeholder="e.g. 4900"
+                                         HelperText="@(_form.OsdpTransport == OsdpTransport.TcpListen ? "DoorSim listens on all interfaces; point the panel at this host and port." : "Port the panel listens on. DoorSim redials every 2 seconds if the link drops.")"
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense"
+                                         Class="mb-4" />
+                    }
+
                     <MudSelect T="int?" @bind-Value="_form.OsdpBaudRate"
-                               Label="Baud Rate"
-                               HelperText="Leave as default unless both the panel and the adapter channel support the chosen rate."
+                               Label="@(_form.OsdpTransport == OsdpTransport.Serial ? "Baud Rate" : "Simulated Baud Rate")"
+                               HelperText="@(_form.OsdpTransport == OsdpTransport.Serial ? "Leave as default unless both the panel and the adapter channel support the chosen rate." : "Over IP this only paces message timing; leave as default unless the panel expects otherwise.")"
                                Variant="Variant.Outlined"
                                Margin="Margin.Dense"
                                Class="mb-4">

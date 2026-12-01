@@ -111,6 +111,7 @@ public class DoorConfigService(DoorSimDbContext db, HostCapabilities? capabiliti
     {
         Label = Sanitize(dto.Label)!,
         OsdpSerialPort = Sanitize(dto.OsdpSerialPort),
+        OsdpTcpHost = Sanitize(dto.OsdpTcpHost),
         ModbusSerialPort = Sanitize(dto.ModbusSerialPort),
         ModbusTcpHost = Sanitize(dto.ModbusTcpHost),
         OsdpIdVendorCode = Sanitize(dto.OsdpIdVendorCode),
@@ -152,8 +153,10 @@ public class DoorConfigService(DoorSimDbContext db, HostCapabilities? capabiliti
             if (dto.OsdpAddress is null or > 126)
                 return "OSDP address is required and must be between 0 and 126.";
 
-            if (string.IsNullOrWhiteSpace(dto.OsdpSerialPort))
-                return "OSDP protocol requires an OSDP serial port.";
+            var transportError = await ValidateOsdpTransportAsync(dto, excludeId).ConfigureAwait(false);
+
+            if (transportError is not null)
+                return transportError;
 
             if (dto.OsdpBaudRate is not null && !OsdpBaudRates.IsSupported(dto.OsdpBaudRate.Value))
             {
@@ -278,6 +281,49 @@ public class DoorConfigService(DoorSimDbContext db, HostCapabilities? capabiliti
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Validates the link settings for an OSDP door: a serial port for RS-485, or a TCP port (and,
+    /// when DoorSim dials out, a host) for OSDP over IP. Two doors cannot listen on the same TCP port.
+    /// </summary>
+    private async Task<string?> ValidateOsdpTransportAsync(DoorConfiguration dto, int? excludeId)
+    {
+        if (!Enum.IsDefined(dto.OsdpTransport))
+            return $"Invalid OSDP transport: {dto.OsdpTransport}.";
+
+        if (dto.OsdpTransport == OsdpTransport.Serial)
+        {
+            return string.IsNullOrWhiteSpace(dto.OsdpSerialPort)
+                ? "OSDP protocol requires an OSDP serial port."
+                : null;
+        }
+
+        if (dto.OsdpTcpPort is null or < 1 or > 65535)
+            return "OSDP over IP requires a TCP port between 1 and 65,535.";
+
+        if (dto.OsdpTransport == OsdpTransport.TcpConnect)
+        {
+            if (string.IsNullOrWhiteSpace(dto.OsdpTcpHost))
+                return "OSDP over IP (connect mode) requires the panel's host name or IP address.";
+
+            if (Uri.CheckHostName(dto.OsdpTcpHost.Trim()) == UriHostNameType.Unknown)
+                return $"Invalid OSDP TCP host: '{dto.OsdpTcpHost}'.";
+
+            return null;
+        }
+
+        var listenPeers = await db.Doors
+            .Where(p => excludeId == null || p.Id != excludeId)
+            .Where(p => p.Protocol == nameof(ProtocolType.Osdp)
+                        && p.OsdpTransport == nameof(OsdpTransport.TcpListen)
+                        && p.OsdpTcpPort == dto.OsdpTcpPort)
+            .AnyAsync()
+            .ConfigureAwait(false);
+
+        return listenPeers
+            ? $"TCP port {dto.OsdpTcpPort} is already used by another OSDP door."
+            : null;
     }
 
     /// <summary>

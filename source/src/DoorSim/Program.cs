@@ -36,6 +36,12 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         : AppContext.BaseDirectory,
 });
 
+// Lets the same binary run as a Windows service (scripts/windows/install-service.ps1). It only
+// takes effect when the Service Control Manager launched the process; from a console, or on
+// Linux/macOS, this is a no-op. When active it anchors the content root to the install folder
+// (services start in System32) and routes lifetime/stop signals through the SCM.
+builder.Host.UseWindowsService(options => options.ServiceName = "DoorSim");
+
 // Package installs (.deb) keep host-specific settings in /etc/doorsim/appsettings.json so upgrades
 // never overwrite them. Slotted in right after the bundled appsettings*.json files, so environment
 // variables and the command line still override it.

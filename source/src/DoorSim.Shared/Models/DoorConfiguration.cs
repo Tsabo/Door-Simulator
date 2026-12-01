@@ -96,4 +96,12 @@ public record DoorConfiguration(
     // reset with no color set). Null means stock behaviour — Off, i.e. today's hardcoded
     // startup state. Useful for panels that never send osdp_LED at all (e.g. Verkada, Inner
     // Range Integriti), so the mock reader can still show a realistic idle color.
-    OsdpLedColor? OsdpDefaultLedColor = null);
+    OsdpLedColor? OsdpDefaultLedColor = null,
+
+    // --- OSDP over IP ---
+    // Serial (default) keeps OsdpSerialPort/OsdpBaudRate in play. TcpListen uses OsdpTcpPort as
+    // the local listening port; TcpConnect dials OsdpTcpHost:OsdpTcpPort. The baud rate still
+    // applies in both TCP modes — it only paces the simulated timing.
+    OsdpTransport OsdpTransport = OsdpTransport.Serial,
+    string? OsdpTcpHost = null,
+    int? OsdpTcpPort = null);

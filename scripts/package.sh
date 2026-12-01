@@ -57,6 +57,15 @@ esac
 
 case "$rid" in
     win-*)
+        # Windows service helpers sit next to DoorSim.exe, where install-service.ps1 expects it.
+        cp "$repo_root/scripts/windows/install-service.ps1" \
+           "$repo_root/scripts/windows/uninstall-service.ps1" \
+           "$archive_dir/"
+        ;;
+esac
+
+case "$rid" in
+    win-*)
         archive="$dist/$name.zip"
         rm -f "$archive"
         if command -v zip >/dev/null 2>&1; then

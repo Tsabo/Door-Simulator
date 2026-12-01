@@ -29,7 +29,7 @@ public sealed class OsdpReaderSimulator : IReaderSimulator, IAsyncDisposable
 
     private volatile bool _isDoorOpen;
     private volatile bool _isRexActive;
-    private SerialPortConnectionListener? _listener;
+    private IOsdpConnectionListener? _listener;
 
     /// <summary>
     /// Constructs an OSDP reader simulator.
@@ -49,7 +49,7 @@ public sealed class OsdpReaderSimulator : IReaderSimulator, IAsyncDisposable
         _logger = loggerFactory.CreateLogger<OsdpReaderSimulator>();
         _contacts = new DoorContactController(config, gpio, modbus, modbusTcp, _logger);
 
-        if (config.OsdpSerialPort is not null)
+        if (HasTransport(config))
         {
             var deviceConfig = new DeviceConfiguration(
                 // Built from the same door settings as the osdp_ID reply, so the cUID's
@@ -66,15 +66,22 @@ public sealed class OsdpReaderSimulator : IReaderSimulator, IAsyncDisposable
                 () => _isDoorOpen,
                 () => _isRexActive);
 
-            _ = StartListeningAsync(config.OsdpSerialPort, loggerFactory);
+            _ = StartListeningAsync(loggerFactory);
         }
         else
         {
             _logger.LogWarning(
-                "Door {Id} ({Label}): no OSDP serial port configured — card sends will be no-ops.",
-                config.Id, config.Label);
+                "Door {Id} ({Label}): no OSDP serial port or TCP endpoint configured — card sends will be no-ops.",
+                Config.Id, Config.Label);
         }
     }
+
+    /// <summary>True when the door names enough of a link (serial port, or TCP port) to start an OSDP device.</summary>
+    private static bool HasTransport(DoorConfiguration config) =>
+        config.OsdpTransport == OsdpTransport.Serial
+            ? config.OsdpSerialPort is not null
+            : config.OsdpTcpPort is not null
+              && (config.OsdpTransport != OsdpTransport.TcpConnect || !string.IsNullOrWhiteSpace(config.OsdpTcpHost));
 
     public async ValueTask DisposeAsync()
     {
@@ -305,26 +312,44 @@ public sealed class OsdpReaderSimulator : IReaderSimulator, IAsyncDisposable
         _isRexActive = false;
     }
 
-    private async Task StartListeningAsync(string serialPort, ILoggerFactory loggerFactory)
+    private async Task StartListeningAsync(ILoggerFactory loggerFactory)
     {
+        var endpoint = Config.OsdpTransport switch
+        {
+            OsdpTransport.TcpListen => $"TCP port {Config.OsdpTcpPort}",
+            OsdpTransport.TcpConnect => $"TCP {Config.OsdpTcpHost}:{Config.OsdpTcpPort}",
+            _ => Config.OsdpSerialPort ?? string.Empty,
+        };
+
         try
         {
-            _listener = new SerialPortConnectionListener(serialPort, _baudRate, loggerFactory)
+            _listener = Config.OsdpTransport switch
             {
-                ReplyTimeout = _replyTimeout
+                // Panel connects to us. The listener binds all interfaces, like the web UI does.
+                OsdpTransport.TcpListen =>
+                    new TcpConnectionListener(Config.OsdpTcpPort!.Value, _baudRate, loggerFactory),
+
+                // We connect to the panel and redial if the link drops.
+                OsdpTransport.TcpConnect =>
+                    new TcpDialOsdpConnectionListener(Config.OsdpTcpHost!, Config.OsdpTcpPort!.Value, _baudRate, loggerFactory),
+
+                _ => new SerialPortConnectionListener(Config.OsdpSerialPort!, _baudRate, loggerFactory)
+                {
+                    ReplyTimeout = _replyTimeout,
+                },
             };
 
             _logger.LogInformation(
-                "Door {Id} ({Label}): starting OSDP listener on {Port} at {Baud} baud",
-                Config.Id, Config.Label, serialPort, _baudRate);
+                "Door {Id} ({Label}): starting OSDP {Transport} link on {Endpoint} at {Baud} baud",
+                Config.Id, Config.Label, Config.OsdpTransport, endpoint, _baudRate);
 
             await _device!.StartListening(_listener).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex,
-                "Door {Id} ({Label}): OSDP listener failed on {Port}",
-                Config.Id, Config.Label, serialPort);
+                "Door {Id} ({Label}): OSDP link failed on {Endpoint}",
+                Config.Id, Config.Label, endpoint);
         }
     }
 
