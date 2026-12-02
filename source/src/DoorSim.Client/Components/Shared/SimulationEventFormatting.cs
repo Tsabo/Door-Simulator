@@ -10,6 +10,9 @@ public static class SimulationEventFormatting
         if (record.RawBits is not null)
             return $"{record.RawBits.Length} raw bits";
 
+        if (record.KeypadKeys is not null)
+            return $"Keys {record.KeypadKeys}";
+
         return record.CardNumber.HasValue
             ? $"#{record.CardNumber} FC:{record.FacilityCode} ({record.Format})"
             : "—";
@@ -35,6 +38,7 @@ public static class SimulationEventFormatting
     {
         SimulationEventKind.CardReadOnly or SimulationEventKind.AccessCycle => record.CardNumber.HasValue && record.Format.HasValue,
         SimulationEventKind.RawBits => !string.IsNullOrEmpty(record.RawBits),
+        SimulationEventKind.KeypadEntry => !string.IsNullOrEmpty(record.KeypadKeys),
         var _ => false,
     };
 }

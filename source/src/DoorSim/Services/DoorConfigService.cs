@@ -169,6 +169,17 @@ public class DoorConfigService(DoorSimDbContext db, HostCapabilities? capabiliti
         else
             return $"Invalid protocol: {dto.Protocol}.";
 
+        // Display and keypad settings are validated regardless of protocol (HasDisplay is simply
+        // ignored on Wiegand), so a door flipped between protocols keeps a saveable config.
+        if (dto.DisplayRows is < 1 or > ReaderDisplayDefaults.MaxRows)
+            return $"Display rows must be between 1 and {ReaderDisplayDefaults.MaxRows}.";
+
+        if (dto.DisplayColumns is < ReaderDisplayDefaults.MinColumns or > ReaderDisplayDefaults.MaxColumns)
+            return $"Display columns must be between {ReaderDisplayDefaults.MinColumns} and {ReaderDisplayDefaults.MaxColumns}.";
+
+        if (dto.WiegandKeypadMode is not null && !Enum.IsDefined(dto.WiegandKeypadMode.Value))
+            return $"Invalid Wiegand keypad mode: {dto.WiegandKeypadMode}.";
+
         if (dto.DpsPin is < 0 or > 27)
             return "DPS GPIO pin must be in the valid BCM range (0 to 27).";
 

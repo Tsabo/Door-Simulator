@@ -56,6 +56,7 @@ public class DoorSimDbContext(DbContextOptions<DoorSimDbContext> options) : DbCo
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Label).IsRequired().HasMaxLength(100);
             entity.Property(e => e.RawBits).HasMaxLength(256);
+            entity.Property(e => e.KeypadKeys).HasMaxLength(64);
             entity.Property(e => e.Error).HasMaxLength(500);
             entity.Property(e => e.Protocol).HasConversion<string>();
             entity.Property(e => e.Kind).HasConversion<string>();

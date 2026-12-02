@@ -18,6 +18,7 @@ builder.Services.AddScoped<SettingsApiClient>();
 builder.Services.AddScoped<MetricsApiClient>();
 builder.Services.AddScoped<LogsApiClient>();
 builder.Services.AddScoped<SystemApiClient>();
+builder.Services.AddScoped<ReaderViewPreferences>();
 
 builder.Services.AddMudServices();
 

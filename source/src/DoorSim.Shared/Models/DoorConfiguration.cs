@@ -96,4 +96,17 @@ public record DoorConfiguration(
     // reset with no color set). Null means stock behaviour — Off, i.e. today's hardcoded
     // startup state. Useful for panels that never send osdp_LED at all (e.g. Verkada, Inner
     // Range Integriti), so the mock reader can still show a realistic idle color.
-    OsdpLedColor? OsdpDefaultLedColor = null);
+    OsdpLedColor? OsdpDefaultLedColor = null,
+
+    // --- Reader peripherals ---
+    // HasDisplay is OSDP-only (Wiegand has no text channel): the mock reader renders an LCD
+    // showing the panel's osdp_TEXT. DisplayRows/DisplayColumns size that LCD; null means
+    // ReaderDisplayDefaults (2×16). HasKeypad works on both protocols. For Wiegand,
+    // WiegandKeypadMode picks the key encoding (null means FourBit) and
+    // WiegandKeypadFacilityCode is the FC used by the buffered Pin26 mode (null means 0).
+    bool HasDisplay = false,
+    byte? DisplayRows = null,
+    byte? DisplayColumns = null,
+    bool HasKeypad = false,
+    WiegandKeypadMode? WiegandKeypadMode = null,
+    byte? WiegandKeypadFacilityCode = null);

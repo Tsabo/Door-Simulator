@@ -108,6 +108,9 @@ public sealed class OsdpReaderSimulator : IReaderSimulator, IAsyncDisposable
     public ReaderLedState? LedState => (_device as LoggingDevice)?.CurrentLedState;
 
     /// <inheritdoc />
+    public ReaderDisplayState? DisplayState => (_device as LoggingDevice)?.CurrentDisplayState;
+
+    /// <inheritdoc />
     public bool IsDoorOpen => _isDoorOpen;
 
     /// <inheritdoc />
@@ -212,6 +215,38 @@ public sealed class OsdpReaderSimulator : IReaderSimulator, IAsyncDisposable
         _logger.LogInformation(
             "Door {Id} ({Label}): queued osdp_RAW ({Bits} bits) — {Data}",
             Config.Id, Config.Label, bits.Length, cardData);
+
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task SendKeypadAsync(string keys)
+    {
+        KeypadEncoding.ThrowIfInvalid(Config, keys);
+
+        if (_device is null)
+        {
+            _logger.LogWarning(
+                "Door {Id} ({Label}): no serial port — keypad send skipped.",
+                Config.Id, Config.Label);
+
+            return Task.CompletedTask;
+        }
+
+        if (!_device.IsConnected)
+        {
+            _logger.LogWarning(
+                "Door {Id} ({Label}): OSDP not connected — keypad send skipped.",
+                Config.Id, Config.Label);
+
+            return Task.CompletedTask;
+        }
+
+        _device.EnqueuePollReply(new KeypadData(0, keys));
+
+        _logger.LogInformation(
+            "Door {Id} ({Label}): queued osdp_KEYPAD ({KeyCount} keys)",
+            Config.Id, Config.Label, keys.Length);
 
         return Task.CompletedTask;
     }

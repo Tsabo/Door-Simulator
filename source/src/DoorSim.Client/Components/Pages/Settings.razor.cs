@@ -9,8 +9,12 @@ public partial class Settings
     private bool _saving;
     private SystemInfo? _systemInfo;
 
+    private static readonly ReaderDisplayState PreviewDisplay = new(["    DoorSim     ", "  Present card  "], false);
+
     protected override async Task OnInitializedAsync()
     {
+        ReaderPrefs.EnsureLoaded();
+
         var systemInfoTask = SystemClient.GetInfoAsync();
         var current = await SettingsClient.GetTimingAsync();
         _form = new TimingFormModel

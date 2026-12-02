@@ -69,6 +69,14 @@ internal static class OsdpCapabilityMapper
                 textOutput,
                 door.OsdpCapTextOutputDisplays ?? OsdpAdvancedDefaults.TextOutputDisplays));
         }
+        else if (door.HasDisplay)
+        {
+            // A door with the mock LCD enabled advertises it, since panels generally only send
+            // osdp_TEXT to readers that declare a display. An explicit declaration above wins.
+            capabilities.Add(new DeviceCapability(CapabilityFunction.ReaderTextOutput,
+                TextOutputComplianceFor(door),
+                door.OsdpCapTextOutputDisplays ?? 1));
+        }
 
         // numberOf is specified as N/A for check character support — always zero.
         capabilities.Add(new DeviceCapability(CapabilityFunction.CheckCharacterSupport,
@@ -141,4 +149,16 @@ internal static class OsdpCapabilityMapper
         OsdpAdvancedDefaults.TryParseVendorCode(door.OsdpIdVendorCode, out var vendorCode)
             ? vendorCode
             : [.. OsdpAdvancedDefaults.VendorCode];
+
+    /// <summary>
+    /// The text-output compliance level that best describes the door's mock LCD:
+    /// 1 = one row, 2 = two rows, 3 = four rows (all nominally 16 columns).
+    /// </summary>
+    internal static byte TextOutputComplianceFor(DoorConfiguration door) =>
+        (door.DisplayRows ?? ReaderDisplayDefaults.Rows) switch
+        {
+            1 => 1,
+            2 => 2,
+            var _ => 3,
+        };
 }

@@ -158,14 +158,91 @@ public class McpSimulationToolsTests
             .WithMessageContaining("not found for reader");
     }
 
-    private sealed class FakeReaderSimulator : IReaderSimulator
+    [Test]
+    public async Task SimulateKeypadEntry_DoorWithoutKeypad_ThrowsMcpException()
     {
-        public DoorConfiguration Config { get; } = new(1, "Fake", ProtocolType.Wiegand,
+        using var fixture = new TestDbFixture();
+        var (orchestrator, bank) = fixture.MakeOrchestrator();
+        bank.Add(1, new FakeReaderSimulator());
+
+        await Assert.That(async () => await SimulationTools.SimulateKeypadEntry(new KeypadRequest(1, "1234#"), orchestrator, bank))
+            .Throws<McpException>()
+            .WithMessageContaining("has no keypad");
+    }
+
+    [Test]
+    public async Task SimulateKeypadEntry_InvalidKeys_ThrowsMcpException()
+    {
+        using var fixture = new TestDbFixture();
+        var (orchestrator, bank) = fixture.MakeOrchestrator();
+        bank.Add(1, new FakeReaderSimulator(KeypadDoor()));
+
+        await Assert.That(async () => await SimulationTools.SimulateKeypadEntry(new KeypadRequest(1, "12AB"), orchestrator, bank))
+            .Throws<McpException>()
+            .WithMessageContaining("only the digits");
+    }
+
+    [Test]
+    public async Task SimulateKeypadEntry_Pin26WithoutHash_ThrowsMcpException()
+    {
+        using var fixture = new TestDbFixture();
+        var (orchestrator, bank) = fixture.MakeOrchestrator();
+        bank.Add(1, new FakeReaderSimulator(KeypadDoor() with { WiegandKeypadMode = WiegandKeypadMode.Pin26 }));
+
+        await Assert.That(async () => await SimulationTools.SimulateKeypadEntry(new KeypadRequest(1, "1234"), orchestrator, bank))
+            .Throws<McpException>()
+            .WithMessageContaining("only transmits on '#'");
+    }
+
+    [Test]
+    public async Task SimulateKeypadEntry_KeypadDoor_Sends()
+    {
+        using var fixture = new TestDbFixture();
+        var (orchestrator, bank) = fixture.MakeOrchestrator();
+        bank.Add(1, new FakeReaderSimulator(KeypadDoor()));
+
+        var result = await SimulationTools.SimulateKeypadEntry(new KeypadRequest(1, "1234#"), orchestrator, bank);
+
+        await Assert.That(result).Contains("Sent 5 keypad key(s) to reader 1");
+    }
+
+    [Test]
+    public async Task GetReaderFeedback_ReaderNotFound_ThrowsMcpException()
+    {
+        using var fixture = new TestDbFixture();
+        var (orchestrator, bank) = fixture.MakeOrchestrator();
+
+        await Assert.That(() => SimulationTools.GetReaderFeedback(99, orchestrator, bank))
+            .Throws<McpException>()
+            .WithMessageContaining("not found in the active bank");
+    }
+
+    [Test]
+    public async Task GetReaderFeedback_Wiegand_ReturnsNoFeedback()
+    {
+        using var fixture = new TestDbFixture();
+        var (orchestrator, bank) = fixture.MakeOrchestrator();
+        bank.Add(1, new FakeReaderSimulator());
+
+        var feedback = SimulationTools.GetReaderFeedback(1, orchestrator, bank);
+
+        await Assert.That(feedback).IsEqualTo(new ReaderFeedback(null, null));
+    }
+
+    private static DoorConfiguration KeypadDoor() => new(1, "Keypad", ProtocolType.Wiegand,
+        null, null, null, null, null, null, null, null, null, null, null, null, null,
+        HasKeypad: true);
+
+    private sealed class FakeReaderSimulator(DoorConfiguration? config = null) : IReaderSimulator
+    {
+        public DoorConfiguration Config { get; } = config ?? new(1, "Fake", ProtocolType.Wiegand,
             null, null, null, null, null, null, null, null, null, null, null, null, null);
 
         public bool IsConnected => true;
 
         public ReaderLedState? LedState => null;
+
+        public ReaderDisplayState? DisplayState => null;
 
         public bool IsDoorOpen => false;
 
@@ -178,6 +255,8 @@ public class McpSimulationToolsTests
         public Task SendCardAsync(ulong cardNumber, ushort facilityCode, CustomCardFormat format) => Task.CompletedTask;
 
         public Task SendBitsAsync(string bits) => Task.CompletedTask;
+
+        public Task SendKeypadAsync(string keys) => Task.CompletedTask;
 
         public Task SimulateAccessCycleAsync(CardEntry card, int cardToDoorDelayMs, int doorOpenMs) => Task.CompletedTask;
 

@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DoorSim: reader variants (keypad + text display)</title>
+<style>
+    :root {
+        --page: #f3f4f6; --card: #ffffff; --ink: #111827; --muted: #6b7280; --line: #e5e7eb;
+        --accent: #2563eb;
+    }
+    body.dark {
+        --page: #151521; --card: #1e1e2d; --ink: #e5e7eb; --muted: #9ca3af; --line: #2d2d40;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+        background: var(--page); color: var(--ink);
+    }
+    header {
+        position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+        padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-start;
+    }
+    header h1 { font-size: 16px; margin: 0 0 4px; width: 100%; }
+    fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 8px; margin: 0; }
+    legend { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); padding: 0 4px; }
+    label { display: inline-flex; gap: 4px; align-items: center; margin-right: 10px; white-space: nowrap; }
+    select, textarea, button { font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 6px; }
+    select { padding: 2px 4px; }
+    textarea { font-family: ui-monospace, Consolas, monospace; font-size: 12px; width: 190px; height: 52px; padding: 4px; resize: vertical; }
+    button { padding: 3px 9px; cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+    .pin { font-family: ui-monospace, Consolas, monospace; font-size: 15px; min-width: 90px; display: inline-block; }
+
+    main { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; padding: 20px; }
+    figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; }
+    figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    figcaption span { color: var(--muted); font-size: 12px; }
+    .stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px 0; min-height: 200px; }
+    figure p { margin: 0; color: var(--muted); font-size: 12.5px; }
+
+    .caption-lcd {
+        font-family: ui-monospace, Consolas, monospace; font-size: 11px; white-space: pre; line-height: 1.25;
+        padding: 3px 6px; border-radius: 4px; border: 1px solid #0b0b0c;
+    }
+
+    #log { margin: 0 20px 20px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+           font-family: ui-monospace, Consolas, monospace; font-size: 12px; max-height: 160px; overflow: auto; }
+    #log div { color: var(--muted); }
+    .notes { margin: 0 20px 20px; color: var(--muted); font-size: 13px; }
+
+    /* Reader styling, mirroring MockReader.razor.css */
+    .reader-shadow { fill: rgba(0,0,0,0.25); }
+    .reader-rim { stroke: rgba(255,255,255,0.06); }
+    body.dark .reader-shadow { fill: rgba(0,0,0,0.45); }
+    body.dark .reader-rim { stroke: rgba(255,255,255,0.18); }
+
+    @keyframes led-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.08; } }
+    .led-blink { animation: led-blink 0.7s ease-in-out infinite; }
+
+    .key { cursor: pointer; }
+    .key:hover rect { filter: brightness(1.35); }
+    .key.pressed rect { fill: #71717a !important; }
+    .key text { pointer-events: none; user-select: none; }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>DoorSim reader variants: keypad + OSDP text display (mockup only, not wired to the app)</h1>
+
+    <fieldset>
+        <legend>LED / buzzer (osdp_LED, osdp_BUZ)</legend>
+        <label>Color
+            <select id="led">
+                <option>off</option><option>red</option><option selected>green</option><option>amber</option>
+                <option>blue</option><option>magenta</option><option>cyan</option><option>white</option>
+            </select>
+        </label>
+        <label><input type="checkbox" id="blink">Blink</label>
+        <label><input type="checkbox" id="buzzer">Buzzer</label>
+        <label><input type="checkbox" id="connected" checked>Panel connected</label>
+    </fieldset>
+
+    <fieldset>
+        <legend>Display text (osdp_TEXT)</legend>
+        <div class="row">
+            <textarea id="text">   DoorSim
+ Present card</textarea>
+            <div>
+                <div class="row">
+                    <button id="setPerm">Set permanent</button>
+                    <button id="setTemp">Temporary (3 s)</button>
+                </div>
+                <div class="row">
+                    <button data-preset="granted">Granted</button>
+                    <button data-preset="denied">Denied</button>
+                    <button data-preset="pin">Enter PIN</button>
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <label>Size
+                <select id="lcdSize"><option>1x16</option><option selected>2x16</option><option>4x20</option></select>
+            </label>
+            <label>Style
+                <select id="lcdStyle"><option value="blue">Blue backlight</option><option value="green">Green STN</option>
+                    <option value="amber">Amber</option><option value="oled">OLED white</option></select>
+            </label>
+        </div>
+    </fieldset>
+
+    <fieldset>
+        <legend>Keypad (osdp_KEYPAD / Wiegand)</legend>
+        <div>PIN buffer: <span class="pin" id="pin">(empty)</span></div>
+        <div class="row" style="color:var(--muted);font-size:12px">Click keys on any reader. * clears and # submits.</div>
+    </fieldset>
+
+    <fieldset>
+        <legend>View</legend>
+        <label>Scale <select id="scale"><option value="1">1×</option><option value="2" selected>2×</option><option value="3">3×</option></select></label>
+        <label><input type="checkbox" id="dark">Dark theme</label>
+    </fieldset>
+</header>
+
+<main id="grid"></main>
+
+<div id="log"><div>Event log: key presses and display changes appear here.</div></div>
+
+<p class="notes">
+    What to decide: (1) which variant (or combination) becomes the new <code>MockReader</code>,
+    (2) LCD style and default size, (3) whether readers without a keypad keep today's 80×112 footprint.
+    1× is the real render size in the Reader Panel.
+</p>
+
+<script>
+const LED = { off: '#2a2a2c', red: '#ef4444', green: '#22c55e', amber: '#f59e0b', blue: '#3b82f6',
+              magenta: '#d946ef', cyan: '#06b6d4', white: '#f8fafc' };
+const LCD_STYLES = {
+    blue:  { bg: '#1d3b8f', fg: '#dbeafe' },
+    green: { bg: '#3d5a1e', fg: '#d9f99d' },
+    amber: { bg: '#3a2806', fg: '#fbbf24' },
+    oled:  { bg: '#050505', fg: '#e5e7eb' },
+};
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+
+const state = {
+    led: 'green', blink: false, buzzer: false, connected: true,
+    lcdStyle: 'blue', lcdSize: '2x16',
+    permText: '   DoorSim\n Present card', tempText: null,
+    theme: 'light', scale: 2, pin: '',
+};
+
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function lcdLines() {
+    const [rows, cols] = state.lcdSize.split('x').map(Number);
+    const src = (state.tempText ?? state.permText).split('\n');
+    const lines = Array.from({ length: rows }, (_, i) => (src[i] ?? '').slice(0, cols).padEnd(cols, ' '));
+    return { rows, cols, lines };
+}
+
+// ---------------------------------------------------------------- reader parts
+
+function body(w, h) {
+    return `<rect class="reader-shadow" x="3" y="3" width="${w - 4}" height="${h - 4}" rx="11"/>
+        <rect x="0" y="0" width="${w - 4}" height="${h - 4}" rx="11" fill="#1c1c1e"/>
+        <rect class="reader-rim" x="1" y="1" width="${w - 6}" height="${h - 6}" rx="10" fill="none" stroke-width="1"/>`;
+}
+
+function ledBar(id, x, y, w, h) {
+    const c = LED[state.led];
+    const cls = state.blink && state.led !== 'off' ? 'led-blink' : '';
+    return `<defs><filter id="glow-${id}" x="-50%" y="-100%" width="200%" height="350%">
+            <feGaussianBlur stdDeviation="3" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+        <g class="${cls}">
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${c}"/>
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${c}" opacity="0.35" filter="url(#glow-${id})"/>
+        </g>`;
+}
+
+const face = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#252528"/>`;
+
+// NFC arcs from MockReader, re-centred on (cx, cy).
+function tap(cx, cy, s = 1, opacity = 1) {
+    const col = state.led === 'off' ? '#444' : LED[state.led];
+    return `<g transform="translate(${cx} ${cy}) scale(${s}) translate(-38 -56)" stroke="${col}" stroke-linecap="round" fill="none" opacity="${opacity}">
+            <path d="M 34 53 A 6 6 0 0 1 42 53" stroke-width="2.2"/>
+            <path d="M 29 59 A 11 11 0 0 1 47 59" stroke-width="2.2" opacity="0.7"/>
+            <path d="M 24 65 A 16 16 0 0 1 52 65" stroke-width="2.2" opacity="0.4"/>
+            <line x1="35" y1="48" x2="41" y2="48" stroke-width="2.5"/>
+        </g>`;
+}
+
+function badge(x, y, proto, w = 16, h = 8) {
+    const fill = proto === 'osdp' ? '#2563eb' : '#78716c';
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${fill}"/>
+        <text x="${x + w / 2}" y="${y + h * 0.5}" dominant-baseline="central" font-family="system-ui, sans-serif"
+              font-size="${(h * 0.6).toFixed(2)}" fill="white" text-anchor="middle">${proto.toUpperCase()}</text>`;
+}
+
+const conn = (cx, cy) =>
+    `<circle cx="${cx}" cy="${cy}" r="3.5" fill="${state.connected ? '#22c55e' : '#ef4444'}"/>
+     <circle cx="${cx}" cy="${cy}" r="3.5" fill="none" stroke="rgba(0,0,0,0.3)" stroke-width="0.8"/>`;
+
+const buzzer = (x, y) => !state.buzzer ? '' :
+    `<g transform="translate(${x - 12} ${y - 38})" stroke="#fbbf24" stroke-linecap="round" fill="none" opacity="0.9">
+        <path d="M 15 40 Q 13 43 15 46" stroke-width="1.8"/>
+        <path d="M 12 38 Q 9 43 12 48" stroke-width="1.8" opacity="0.6"/>
+     </g>`;
+
+const brand = (x, y, size = 5.5) =>
+    `<text x="${x}" y="${y}" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="${size}"
+           fill="#3a3a3c" text-anchor="middle" letter-spacing="0.8">DoorSim</text>`;
+
+const screws = (x1, x2, y) => [x1, x2].map(x =>
+    `<circle cx="${x}" cy="${y}" r="2" fill="#2a2a2c"/><circle cx="${x}" cy="${y}" r="1" fill="#111"/>`).join('');
+
+// Character LCD. Rows are sized to fit rows×cols in the glass, then centred at natural glyph width
+// (textLength pins the monospace grid so columns line up exactly).
+function lcd(x, y, w, h) {
+    const st = LCD_STYLES[state.lcdStyle];
+    const { rows, cols, lines } = lcdLines();
+    const pad = 2, iw = w - pad * 2, ih = h - pad * 2, rowH = ih / rows;
+    const fs = Math.min(rowH * 0.85, iw / cols / 0.6);
+    const tw = cols * fs * 0.6, tx = x + pad + (iw - tw) / 2;
+    const text = lines.map((l, i) =>
+        `<text x="${tx}" y="${y + pad + rowH * (i + 0.5)}" dominant-baseline="central"
+               font-family="ui-monospace, Consolas, monospace" font-size="${fs.toFixed(2)}" fill="${st.fg}"
+               textLength="${tw}" lengthAdjust="spacingAndGlyphs">${esc(l).replace(/ /g, ' ')}</text>`).join('');
+    return `<rect x="${x - 1}" y="${y - 1}" width="${w + 2}" height="${h + 2}" rx="3" fill="#0b0b0c"/>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${st.bg}"/>
+        ${text}
+        <rect x="${x}" y="${y}" width="${w}" height="${h / 2}" rx="2" fill="white" opacity="0.05"/>`;
+}
+
+function keypad(vid, x, y, w, h, { gx = 4, gy = 4, rx = 2.5, translucent = false } = {}) {
+    const kw = (w - 2 * gx) / 3, kh = (h - 3 * gy) / 4;
+    const fs = Math.min(kh * 0.62, kw * 0.62);
+    return KEYS.map((k, i) => {
+        const kx = x + (i % 3) * (kw + gx), ky = y + Math.floor(i / 3) * (kh + gy);
+        const special = k === '*' || k === '#';
+        return `<g class="key" data-variant="${vid}" data-key="${k}">
+                <rect x="${kx}" y="${ky}" width="${kw}" height="${kh}" rx="${rx}"
+                      fill="${translucent ? 'rgba(255,255,255,0.07)' : '#2e2e32'}" stroke="rgba(255,255,255,0.08)" stroke-width="0.5"/>
+                <text x="${kx + kw / 2}" y="${ky + kh / 2}" dominant-baseline="central" text-anchor="middle"
+                      font-family="system-ui, sans-serif" font-size="${fs.toFixed(2)}" font-weight="600"
+                      fill="${special ? '#a1a1aa' : '#e4e4e7'}">${k}</text>
+            </g>`;
+    }).join('');
+}
+
+// ---------------------------------------------------------------- variants
+
+const VARIANTS = [
+    {
+        id: 'a', title: 'Classic + LCD', w: 80, h: 132,
+        desc: 'Today’s reader, a little taller, with a character LCD above the tap zone. For OSDP doors with no keypad.',
+        render: () => body(80, 132) + ledBar('a', 7, 7, 62, 14) + lcd(9, 27, 58, 20)
+            + face(8, 52, 60, 54) + tap(38, 79) + badge(48, 54, 'osdp') + conn(63, 100) + buzzer(13, 57)
+            + brand(38, 117) + screws(14, 62, 117),
+    },
+    {
+        id: 'b', title: 'Tall: LCD + keypad', w: 80, h: 188,
+        desc: 'Full-featured OSDP reader: LCD, a smaller tap zone, and a 3×4 keypad below. Same width as today, so cards stay aligned.',
+        render: () => body(80, 188) + ledBar('b', 7, 7, 62, 12) + lcd(9, 24, 58, 18)
+            + face(8, 47, 60, 40) + tap(38, 68, 0.8) + badge(48, 49, 'osdp') + conn(63, 82) + buzzer(13, 51)
+            + keypad('b', 10, 93, 56, 72)
+            + brand(38, 173) + screws(14, 62, 173),
+    },
+    {
+        id: 'c', title: 'Mullion keypad', w: 56, h: 180,
+        desc: 'Narrow mullion form factor with a keypad and no LCD. Fits narrow layouts, but the keys are small at 1×.',
+        render: () => body(56, 180) + ledBar('c', 6, 6, 40, 10)
+            + face(6, 22, 40, 46) + tap(26, 47, 0.7) + badge(30, 24, 'osdp', 13, 6) + conn(41, 62) + buzzer(10, 26)
+            + keypad('c', 7, 74, 38, 82, { gx: 2.5, gy: 3, rx: 2 })
+            + brand(26, 165, 4.5) + screws(10, 42, 165),
+    },
+    {
+        id: 'd', title: 'Wide terminal', w: 172, h: 124,
+        desc: 'Landscape layout: a full-width LCD with the tap zone and keypad side by side. Easiest to read and click, but takes the most horizontal space on the card.',
+        render: () => body(172, 124) + ledBar('d', 7, 7, 154, 10) + lcd(9, 23, 150, 20)
+            + face(8, 49, 74, 56) + tap(45, 77) + badge(62, 51, 'osdp') + conn(77, 100) + buzzer(13, 53)
+            + face(88, 49, 72, 56) + keypad('d', 91, 52, 66, 50, { gx: 3, gy: 2.5 })
+            + brand(84, 113) + screws(14, 154, 113),
+    },
+    {
+        id: 'e', title: 'Wiegand keypad', w: 80, h: 172,
+        desc: 'Like B with no LCD, because Wiegand has no text channel. Shows how a Wiegand door with a keypad would render.',
+        render: () => body(80, 172) + ledBar('e', 7, 7, 62, 14)
+            + face(8, 28, 60, 48) + tap(38, 52, 0.95) + badge(44, 30, 'wiegand', 22, 8) + buzzer(13, 32)
+            + keypad('e', 10, 82, 56, 70)
+            + brand(38, 157) + screws(14, 62, 157),
+    },
+    {
+        id: 'f', title: 'Compact: keys on face + caption text', w: 80, h: 112, caption: true,
+        desc: 'Keeps today’s 80×112 footprint. Translucent keys sit over a faint tap icon, and display text appears as an HTML caption under the reader instead of an in-SVG LCD.',
+        render: () => body(80, 112) + ledBar('f', 7, 7, 62, 14)
+            + face(8, 27, 60, 66) + tap(38, 62, 1.5, 0.18)
+            + keypad('f', 12, 31, 52, 58, { gx: 3, gy: 3, translucent: true })
+            + badge(30, 96, 'osdp', 16, 7) + conn(64, 100) + buzzer(70, 30) + screws(14, 50, 100),
+    },
+];
+
+// ---------------------------------------------------------------- render
+
+const grid = document.getElementById('grid');
+
+function captionLcd(scale) {
+    const st = LCD_STYLES[state.lcdStyle];
+    const { lines } = lcdLines();
+    return `<div class="caption-lcd" style="background:${st.bg};color:${st.fg};font-size:${9 + scale}px">${esc(lines.join('\n'))}</div>`;
+}
+
+function render() {
+    document.body.classList.toggle('dark', state.theme === 'dark');
+    document.getElementById('pin').textContent = state.pin || '(empty)';
+    const s = state.scale;
+    grid.innerHTML = VARIANTS.map(v => `
+        <figure>
+            <figcaption><b>${v.id.toUpperCase()}. ${v.title}</b><span>${v.w}×${v.h}</span></figcaption>
+            <div class="stage">
+                <svg viewBox="0 0 ${v.w} ${v.h}" width="${v.w * s}" height="${v.h * s}" xmlns="http://www.w3.org/2000/svg">${v.render()}</svg>
+                ${v.caption ? captionLcd(s) : ''}
+            </div>
+            <p>${v.desc}</p>
+        </figure>`).join('');
+}
+
+// ---------------------------------------------------------------- behaviour
+
+const logEl = document.getElementById('log');
+function log(msg) {
+    const line = document.createElement('div');
+    line.textContent = `${new Date().toLocaleTimeString()}  ${msg}`;
+    logEl.prepend(line);
+}
+
+let tempTimer;
+function showTemp(text, ms, led) {
+    clearTimeout(tempTimer);
+    const prevLed = state.led;
+    state.tempText = text;
+    if (led) state.led = led;
+    log(`osdp_TEXT temporary (${ms / 1000}s): ${JSON.stringify(text)}`);
+    render();
+    tempTimer = setTimeout(() => {
+        state.tempText = null;
+        if (led) state.led = prevLed;
+        document.getElementById('led').value = state.led;
+        render();
+    }, ms);
+}
+
+let chirpTimer;
+function chirp() {
+    if (state.buzzer) return;
+    state.buzzer = true;
+    clearTimeout(chirpTimer);
+    chirpTimer = setTimeout(() => { state.buzzer = document.getElementById('buzzer').checked; render(); }, 120);
+}
+
+grid.addEventListener('click', e => {
+    const key = e.target.closest('.key');
+    if (!key) return;
+    const { variant, key: k } = key.dataset;
+    chirp();
+    if (k === '*') {
+        state.pin = '';
+        log(`[${variant.toUpperCase()}] * : PIN buffer cleared`);
+    } else if (k === '#') {
+        const pin = state.pin;
+        state.pin = '';
+        log(`[${variant.toUpperCase()}] # : submit PIN "${pin}#"`);
+        showTemp(pin ? `PIN accepted\n${'*'.repeat(pin.length)}` : 'No PIN entered', 2000, pin ? 'green' : 'red');
+    } else {
+        state.pin += k;
+        log(`[${variant.toUpperCase()}] key ${k}`);
+    }
+    render();
+    const el = grid.querySelector(`.key[data-variant="${variant}"][data-key="${CSS.escape(k)}"]`);
+    el?.classList.add('pressed');
+    setTimeout(() => el?.classList.remove('pressed'), 150);
+});
+
+const $ = id => document.getElementById(id);
+$('led').onchange = e => { state.led = e.target.value; render(); };
+$('blink').onchange = e => { state.blink = e.target.checked; render(); };
+$('buzzer').onchange = e => { state.buzzer = e.target.checked; render(); };
+$('connected').onchange = e => { state.connected = e.target.checked; render(); };
+$('lcdSize').onchange = e => { state.lcdSize = e.target.value; render(); };
+$('lcdStyle').onchange = e => { state.lcdStyle = e.target.value; render(); };
+$('scale').onchange = e => { state.scale = Number(e.target.value); render(); };
+$('dark').onchange = e => { state.theme = e.target.checked ? 'dark' : 'light'; render(); };
+$('setPerm').onclick = () => {
+    clearTimeout(tempTimer);
+    state.tempText = null;
+    state.permText = $('text').value;
+    log(`osdp_TEXT permanent: ${JSON.stringify(state.permText)}`);
+    render();
+};
+$('setTemp').onclick = () => showTemp($('text').value, 3000);
+
+const PRESETS = {
+    granted: ['ACCESS GRANTED\n  Welcome', 'green'],
+    denied: ['ACCESS DENIED\n  Invalid card', 'red'],
+    pin: ['  Enter PIN\n then press #', 'amber'],
+};
+document.querySelectorAll('[data-preset]').forEach(b =>
+    b.onclick = () => { const [t, led] = PRESETS[b.dataset.preset]; showTemp(t, 3000, led); });
+
+render();
+</script>
+</body>
+</html>

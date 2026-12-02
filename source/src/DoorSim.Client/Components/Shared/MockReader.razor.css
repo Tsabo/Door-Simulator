@@ -32,3 +32,27 @@ html[data-theme="dark"] .reader-rim {
 html[data-theme="dark"] .reader-shadow {
     fill: rgba(0,0,0,0.45);
 }
+
+/* Keypad keys: SVG groups, so hover/press feedback is done on the key's rect. */
+.reader-key {
+    cursor: pointer;
+}
+
+.reader-key text {
+    pointer-events: none;
+    user-select: none;
+}
+
+.reader-key:hover rect {
+    filter: brightness(1.35);
+}
+
+.reader-key:active rect {
+    fill: #71717a;
+}
+
+.reader-key.disabled {
+    cursor: default;
+    opacity: 0.5;
+    pointer-events: none;
+}

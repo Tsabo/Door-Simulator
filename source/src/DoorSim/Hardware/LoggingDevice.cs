@@ -42,6 +42,16 @@ internal sealed class LoggingDevice : Device
     // set in the constructor from the door's configured idle color (stock: Off).
     private volatile ReaderLedState _ledState;
 
+    // Character display (null when the door has no LCD). _permanentText is the buffer permanent
+    // osdp_TEXT writes into; _displayState is what the UI sees — the permanent text, or a
+    // temporary overlay until its timer reverts it. _textLock serialises buffer updates against
+    // the revert task.
+    private readonly bool _hasDisplay;
+    private readonly Lock _textLock = new();
+    private string[] _permanentText = [];
+    private CancellationTokenSource _textRevertCts = new();
+    private volatile ReaderDisplayState? _displayState;
+
     // Mutated when an accepted osdp_COMSET changes the address, so a later pdCOMMSET reply
     // reports the address the PD will actually answer on.
     private volatile byte _osdpAddress;
@@ -67,10 +77,21 @@ internal sealed class LoggingDevice : Device
         _pdCapabilities = OsdpCapabilityMapper.BuildCapabilities(door);
         _identification = OsdpCapabilityMapper.BuildIdentification(door);
         _ledState = new ReaderLedState(door.OsdpDefaultLedColor ?? OsdpLedColor.Off, false, false);
+
+        _hasDisplay = door.HasDisplay;
+        if (_hasDisplay)
+        {
+            var (rows, columns) = OsdpTextMapper.SizeOf(door);
+            _permanentText = OsdpTextMapper.Blank(rows, columns);
+            _displayState = new ReaderDisplayState(_permanentText, false);
+        }
     }
 
     /// <summary>The last LED and buzzer state commanded by the panel.</summary>
     public ReaderLedState CurrentLedState => _ledState;
+
+    /// <summary>The character display as last written by osdp_TEXT; null when the door has no LCD.</summary>
+    public ReaderDisplayState? CurrentDisplayState => _displayState;
 
     // -------------------------------------------------------------------------
     // Connection setup — logged at Debug; fire once per session
@@ -182,8 +203,53 @@ internal sealed class LoggingDevice : Device
     protected override PayloadData HandleTextOutput(ReaderTextOutput textOutput)
     {
         _logger.LogInformation(
-            "Door {Id} ({Label}): CP sent osdp_TEXT — {Text}",
-            _doorId, _label, textOutput);
+            "Door {Id} ({Label}): CP sent osdp_TEXT {Command} row={Row} col={Column} tempTime={TempTime} — \"{Text}\"",
+            _doorId, _label, textOutput.TextCommand, textOutput.Row, textOutput.Column,
+            textOutput.TemporaryTextTime, textOutput.Text);
+
+        if (!_hasDisplay)
+            return new Ack();
+
+        var wrap = OsdpTextMapper.Wraps(textOutput.TextCommand);
+
+        lock (_textLock)
+        {
+            // Any new text cancels a pending temporary revert.
+            var oldCts = Interlocked.Exchange(ref _textRevertCts, new CancellationTokenSource());
+            oldCts.Cancel();
+            oldCts.Dispose();
+
+            if (!OsdpTextMapper.IsTemporary(textOutput.TextCommand))
+            {
+                _permanentText = OsdpTextMapper.Apply(_permanentText, textOutput.Row, textOutput.Column, textOutput.Text, wrap);
+                _displayState = new ReaderDisplayState(_permanentText, false);
+
+                return new Ack();
+            }
+
+            // Temporary text overlays a copy of the permanent text, then reverts to it.
+            var overlay = OsdpTextMapper.Apply(_permanentText, textOutput.Row, textOutput.Column, textOutput.Text, wrap);
+            _displayState = new ReaderDisplayState(overlay, true);
+
+            if (OsdpTextMapper.TemporaryDuration(textOutput.TemporaryTextTime) is not { } duration)
+                return new Ack();
+
+            var revertCts = _textRevertCts;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(duration, revertCts.Token).ConfigureAwait(false);
+
+                    lock (_textLock)
+                    {
+                        if (!revertCts.IsCancellationRequested)
+                            _displayState = new ReaderDisplayState(_permanentText, false);
+                    }
+                }
+                catch (OperationCanceledException) { }
+            }, revertCts.Token);
+        }
 
         return new Ack();
     }

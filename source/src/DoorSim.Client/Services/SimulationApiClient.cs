@@ -25,6 +25,12 @@ public class SimulationApiClient(HttpClient http)
         await EnsureSuccessAsync(response);
     }
 
+    public async Task SendKeypadAsync(KeypadRequest request)
+    {
+        var response = await http.PostAsJsonAsync("/api/simulate/keypad", request, DoorSimJson.Options);
+        await EnsureSuccessAsync(response);
+    }
+
     public async Task RunRawEventAsync(RawDoorEventRequest request)
     {
         var response = await http.PostAsJsonAsync("/api/simulate/raw-event", request, DoorSimJson.Options);

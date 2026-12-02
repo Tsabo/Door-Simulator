@@ -113,6 +113,32 @@ internal static class SimulationTools
         return $"Sent {request.Bits.Length} raw bit(s) to reader {request.ReaderId}.";
     }
 
+    [McpServerTool(Name = "simulate_keypad_entry")]
+    [Description(
+        "Send keypad presses (digits 0-9, '*' and '#', in order) from a reader whose door has 'Has keypad' " +
+        "enabled. For OSDP the keys are queued as one osdp_KEYPAD reply. For Wiegand the door's keypad mode " +
+        "decides the framing: FourBit/EightBit send one burst per key; Pin26 buffers digits until '#' ('*' " +
+        "clears) and sends each PIN as a 26-bit card number, so in Pin26 mode the keys must end with '#'." +
+        CannotVerifyPacs)]
+    public static async Task<string> SimulateKeypadEntry(KeypadRequest request,
+        SimulationOrchestrator orchestrator,
+        IReaderBank bank)
+    {
+        var validationError = SimulationValidation.Validate(request);
+        if (validationError is not null)
+            throw new McpException(validationError);
+
+        EnsureReader(bank, request.ReaderId);
+
+        var doorError = KeypadEncoding.ValidateFor(bank.GetReader(request.ReaderId).Config, request.Keys);
+        if (doorError is not null)
+            throw new McpException(doorError);
+
+        await orchestrator.SendKeypadAsync(request);
+
+        return $"Sent {request.Keys.Length} keypad key(s) to reader {request.ReaderId}.";
+    }
+
     [McpServerTool(Name = "simulate_raw_card_event")]
     [Description(
         "The general-purpose version of simulate_raw_card_read: same EventType-driven behavior " +
@@ -217,6 +243,21 @@ internal static class SimulationTools
         EnsureReader(bank, readerId);
 
         return orchestrator.GetConnectivity(readerId);
+    }
+
+    [McpServerTool(Name = "get_reader_feedback", ReadOnly = true)]
+    [Description(
+        "Get what the panel is currently showing on a reader: the LED color/blink and buzzer state from " +
+        "osdp_LED/osdp_BUZ, and the character display lines from osdp_TEXT (Display is null unless the door " +
+        "has 'Has LCD' enabled). Both are null for Wiegand readers, which have no back-channel. This is the " +
+        "closest DoorSim gets to seeing the panel's reaction to a card or PIN.")]
+    public static ReaderFeedback GetReaderFeedback([Description("The reader/door ID, as returned by list_doors.")] int readerId,
+        SimulationOrchestrator orchestrator,
+        IReaderBank bank)
+    {
+        EnsureReader(bank, readerId);
+
+        return new ReaderFeedback(orchestrator.GetLedState(readerId), orchestrator.GetDisplayState(readerId));
     }
 
     [McpServerTool(Name = "get_reader_queue", ReadOnly = true)]

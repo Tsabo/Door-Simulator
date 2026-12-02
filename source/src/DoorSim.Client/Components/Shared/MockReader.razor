@@ -1,20 +1,26 @@
 @* SVG mock of an access control reader that reflects the
-   panel's last osdp_LED / osdp_BUZ commands for OSDP readers, and shows
-   simulation-status-based feedback for Wiegand readers. *@
+   panel's last osdp_LED / osdp_BUZ / osdp_TEXT commands for OSDP readers, and shows
+   simulation-status-based feedback for Wiegand readers.
+
+   One template, four layouts (geometry lives in MockReader.razor.cs — see docs/mockups/reader-variants.html):
+     Classic  — no LCD, no keypad (the original 80×112 reader)
+     Display  — LCD above the tap zone          (mockup variant A)
+     Terminal — LCD on top, tap zone + keypad    (mockup variant D)
+     Keypad   — keys over a faint tap icon       (mockup variant F) *@
 
 <div class="mock-reader-wrap">
-    <svg viewBox="0 0 80 112" width="80" height="112"
+    <svg viewBox="0 0 @Fmt(L.Width) @Fmt(L.Height)" width="@Fmt(L.Width * Scale)" height="@Fmt(L.Height * Scale)"
          xmlns="http://www.w3.org/2000/svg"
          aria-label="Reader @Label">
 
         @* --- Body shadow --- *@
-        <rect class="reader-shadow" x="3" y="3" width="76" height="108" rx="11" fill="rgba(0,0,0,0.25)"/>
+        <rect class="reader-shadow" x="3" y="3" width="@Fmt(L.Width - 4)" height="@Fmt(L.Height - 4)" rx="11" fill="rgba(0,0,0,0.25)"/>
 
         @* --- Main body --- *@
-        <rect x="0" y="0" width="76" height="108" rx="11" fill="#1c1c1e"/>
+        <rect x="0" y="0" width="@Fmt(L.Width - 4)" height="@Fmt(L.Height - 4)" rx="11" fill="#1c1c1e"/>
 
         @* --- Subtle edge highlight --- *@
-        <rect class="reader-rim" x="1" y="1" width="74" height="106" rx="10"
+        <rect class="reader-rim" x="1" y="1" width="@Fmt(L.Width - 6)" height="@Fmt(L.Height - 6)" rx="10"
               fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
 
         @* --- Glow filter: softens / blooms the LED bar --- *@
@@ -30,18 +36,43 @@
 
         @* --- LED bar (the coloured strip at the top, like on a real reader). Kept crisp; the
                bloom comes from the faint filtered copy drawn over it below. --- *@
-        <rect x="7" y="7" width="62" height="14" rx="5"
+        <rect x="@Fmt(L.Led.X)" y="@Fmt(L.Led.Y)" width="@Fmt(L.Led.W)" height="@Fmt(L.Led.H)" rx="5"
               fill="@LedCssColor"
               class="@LedClass"/>
-        <rect x="7" y="7" width="62" height="14" rx="5"
+        <rect x="@Fmt(L.Led.X)" y="@Fmt(L.Led.Y)" width="@Fmt(L.Led.W)" height="@Fmt(L.Led.H)" rx="5"
               fill="@LedCssColor" opacity="0.35"
               filter="url(#glow-@_uid)"/>
 
-        @* --- Reader face plate --- *@
-        <rect x="8" y="30" width="60" height="56" rx="6" fill="#252528"/>
+        @* --- Character LCD (OSDP doors with a display) --- *@
+        @if (L.Lcd is { } lcd)
+        {
+            var palette = LcdPalette;
+            var metrics = LcdTextMetrics(lcd);
+            <rect x="@Fmt(lcd.X - 1)" y="@Fmt(lcd.Y - 1)" width="@Fmt(lcd.W + 2)" height="@Fmt(lcd.H + 2)" rx="3" fill="#0b0b0c"/>
+            <rect x="@Fmt(lcd.X)" y="@Fmt(lcd.Y)" width="@Fmt(lcd.W)" height="@Fmt(lcd.H)" rx="2" fill="@palette.Background"/>
+            @* Each <text> sits in a <g>: Razor reads a bare <text> inside a code block as its own directive. *@
+            @for (var i = 0; i < LcdLines.Count; i++)
+            {
+                <g>
+                    <text x="@Fmt(metrics.X)" y="@Fmt(metrics.FirstRowY + metrics.RowHeight * i)" dominant-baseline="central"
+                          font-family="ui-monospace, Consolas, monospace" font-size="@Fmt(metrics.FontSize)"
+                          fill="@palette.Foreground"
+                          textLength="@Fmt(metrics.TextWidth)" lengthAdjust="spacingAndGlyphs">@LcdLines[i]</text>
+                </g>
+            }
+            <rect x="@Fmt(lcd.X)" y="@Fmt(lcd.Y)" width="@Fmt(lcd.W)" height="@Fmt(lcd.H / 2)" rx="2" fill="white" opacity="0.05"/>
+        }
 
-        @* --- Tap / contactless arcs (NFC icon style) --- *@
-        <g stroke="@TapIconColor" stroke-linecap="round" fill="none">
+        @* --- Reader face plate(s) --- *@
+        @foreach (var face in L.Faces)
+        {
+            <rect x="@Fmt(face.X)" y="@Fmt(face.Y)" width="@Fmt(face.W)" height="@Fmt(face.H)" rx="6" fill="#252528"/>
+        }
+
+        @* --- Tap / contactless arcs (NFC icon style), drawn in the original 80×112 coordinates
+               and moved into place by the layout's transform --- *@
+        <g transform="@L.Tap.Transform" opacity="@Fmt(L.Tap.Opacity)"
+           stroke="@TapIconColor" stroke-linecap="round" fill="none">
             @* innermost arc *@
             <path d="M 34 53 A 6 6 0 0 1 42 53" stroke-width="2.2"/>
             @* middle arc *@
@@ -52,47 +83,73 @@
             <line x1="35" y1="48" x2="41" y2="48" stroke-width="2.5"/>
         </g>
 
-        @* --- Protocol badge (top-right corner) --- *@
-        <rect x="48" y="32" width="16" height="8" rx="2" fill="@ProtocolBadgeFill"/>
-        <text x="56" y="39" font-family="system-ui, sans-serif" font-size="4.8"
-              fill="white" text-anchor="middle">
+        @* --- Keypad (3×4 grid) --- *@
+        @if (L.Keypad is { } pad)
+        {
+            @foreach (var key in KeypadKeys(pad))
+            {
+                var k = key.Key;
+                <g class="reader-key @(KeysDisabled ? "disabled" : "")" @onclick="@(() => OnKeyClick(k))">
+                    <title>@k</title>
+                    <rect x="@Fmt(key.Rect.X)" y="@Fmt(key.Rect.Y)" width="@Fmt(key.Rect.W)" height="@Fmt(key.Rect.H)" rx="2.5"
+                          fill="@(L.TranslucentKeys ? "rgba(255,255,255,0.07)" : "#2e2e32")"
+                          stroke="rgba(255,255,255,0.08)" stroke-width="0.5"/>
+                    <text x="@Fmt(key.Rect.X + key.Rect.W / 2)" y="@Fmt(key.Rect.Y + key.Rect.H / 2)"
+                          dominant-baseline="central" text-anchor="middle"
+                          font-family="system-ui, sans-serif" font-size="@Fmt(key.FontSize)" font-weight="600"
+                          fill="@(k is '*' or '#' ? "#a1a1aa" : "#e4e4e7")">@k</text>
+                </g>
+            }
+        }
+
+        @* --- Protocol badge --- *@
+        <rect x="@Fmt(Badge.X)" y="@Fmt(Badge.Y)" width="@Fmt(Badge.W)" height="@Fmt(Badge.H)" rx="2" fill="@ProtocolBadgeFill"/>
+        <text x="@Fmt(Badge.X + Badge.W / 2)" y="@Fmt(Badge.Y + Badge.H - Badge.H * 0.125)" font-family="system-ui, sans-serif"
+              font-size="@Fmt(Badge.H * 0.6)" fill="white" text-anchor="middle">
             @Protocol.ToString().ToUpper()
         </text>
 
-        @* --- OSDP connectivity dot (bottom-right of face plate, OSDP only) --- *@
+        @* --- OSDP connectivity dot (OSDP only) --- *@
         @if (Protocol == ProtocolType.Osdp)
         {
-            <circle cx="63" cy="81" r="3.5"
+            <circle cx="@Fmt(L.Conn.X)" cy="@Fmt(L.Conn.Y)" r="3.5"
                     fill="@(IsConnected
                               ? "#22c55e"
                               : "#ef4444")"
                     title="@(IsConnected
                                ? "Panel connected"
                                : "Panel disconnected")"/>
-            <circle cx="63" cy="81" r="3.5"
+            <circle cx="@Fmt(L.Conn.X)" cy="@Fmt(L.Conn.Y)" r="3.5"
                     fill="none" stroke="rgba(0,0,0,0.3)" stroke-width="0.8"/>
         }
 
         @* --- Buzzer indicator (small wave icon, shown when buzzer is active) --- *@
         @if (LedState?.BuzzerActive == true)
         {
-            <g stroke="#fbbf24" stroke-linecap="round" fill="none" opacity="0.9">
+            <g transform="translate(@Fmt(L.Buzzer.X - 12) @Fmt(L.Buzzer.Y - 38))"
+               stroke="#fbbf24" stroke-linecap="round" fill="none" opacity="0.9">
                 <path d="M 15 40 Q 13 43 15 46" stroke-width="1.8"/>
                 <path d="M 12 38 Q 9  43 12 48" stroke-width="1.8" opacity="0.6"/>
             </g>
         }
 
         @* --- Brand text --- *@
-        <text x="38" y="97" font-family="system-ui, sans-serif" font-size="5.5"
-              fill="#3a3a3c" text-anchor="middle" letter-spacing="0.8">
-            DoorSim
-        </text>
+        @if (L.Brand is { } brand)
+        {
+            <g>
+                <text x="@Fmt(brand.X)" y="@Fmt(brand.Y)" font-family="system-ui, sans-serif" font-size="@Fmt(L.BrandSize)"
+                      fill="#3a3a3c" text-anchor="middle" letter-spacing="0.8">
+                    DoorSim
+                </text>
+            </g>
+        }
 
         @* --- Screw dots (cosmetic) --- *@
-        <circle cx="14" cy="97" r="2" fill="#2a2a2c"/>
-        <circle cx="62" cy="97" r="2" fill="#2a2a2c"/>
-        <circle cx="14" cy="97" r="1" fill="#111"/>
-        <circle cx="62" cy="97" r="1" fill="#111"/>
+        @foreach (var x in new[] { L.Screws.X1, L.Screws.X2 })
+        {
+            <circle cx="@Fmt(x)" cy="@Fmt(L.Screws.Y)" r="2" fill="#2a2a2c"/>
+            <circle cx="@Fmt(x)" cy="@Fmt(L.Screws.Y)" r="1" fill="#111"/>
+        }
 
     </svg>
 
@@ -100,9 +157,9 @@
     @*
     @if (Protocol == ProtocolType.Osdp && LedState is not null)
     {
-        
+
         <div class="led-label" style="color: @LedCssColor;">
-            @LedColorLabel@(LedState.Blink ? " \u25cc" : "")@(LedState.BuzzerActive ? " \uD83D\uDD14" : "")
+            @LedColorLabel@(LedState.Blink ? " ◌" : "")@(LedState.BuzzerActive ? " 🔔" : "")
         </div>
     }
     *@

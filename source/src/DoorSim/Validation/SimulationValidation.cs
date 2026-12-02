@@ -54,6 +54,18 @@ public static class SimulationValidation
     }
 
     /// <summary>
+    /// Validates a <see cref="KeypadRequest" /> without reference to the door; the door-specific
+    /// rules (has a keypad, Pin26 framing) are checked by <see cref="KeypadEncoding.ValidateFor" />.
+    /// </summary>
+    public static string? Validate(KeypadRequest request)
+    {
+        if (request.ReaderId <= 0)
+            return "ReaderId must be greater than zero.";
+
+        return KeypadEncoding.ValidateKeys(request.Keys);
+    }
+
+    /// <summary>
     /// Validates a <see cref="RawBitsRequest" />.
     /// </summary>
     public static string? Validate(RawBitsRequest request)

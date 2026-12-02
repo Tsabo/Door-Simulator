@@ -7,8 +7,8 @@ public partial class DoorEditDialog
     // MudTabs.ActivePanelIndex is positional, so the conditionally-disabled panels need their
     // indices named — inserting a panel shifts every index after it.
     private const int GeneralTabIndex = 0;
-    private const int AdvancedOsdpTabIndex = 1;
-    private const int RelayBoardTabIndex = 4;
+    private const int AdvancedOsdpTabIndex = 2;
+    private const int RelayBoardTabIndex = 5;
 
     private const string GpioRequiredHint = "requires GPIO (Raspberry Pi)";
 
@@ -69,6 +69,12 @@ public partial class DoorEditDialog
                 OsdpConnectionTimeoutSeconds = door.OsdpConnectionTimeoutSeconds,
                 OsdpReplyTimeoutMilliseconds = door.OsdpReplyTimeoutMilliseconds,
                 OsdpDefaultLedColor = door.OsdpDefaultLedColor,
+                HasDisplay = door.HasDisplay,
+                DisplayRows = door.DisplayRows,
+                DisplayColumns = door.DisplayColumns,
+                HasKeypad = door.HasKeypad,
+                WiegandKeypadMode = door.WiegandKeypadMode ?? WiegandKeypadMode.FourBit,
+                WiegandKeypadFacilityCode = door.WiegandKeypadFacilityCode,
                 HasDps = door.DpsPin.HasValue || door.DpsModbusChannel.HasValue,
                 DpsPin = door.DpsPin,
                 DpsModeIsModbus = door.DpsModbusChannel.HasValue,
@@ -119,6 +125,7 @@ public partial class DoorEditDialog
         {
             var anyModbus = AnyModbus;
             var osdp = _form.Protocol == ProtocolType.Osdp;
+            var wiegandKeypad = _form is { Protocol: ProtocolType.Wiegand, HasKeypad: true };
 
             var dto = new DoorConfiguration(
                 Editing?.Id ?? 0,
@@ -254,6 +261,20 @@ public partial class DoorEditDialog
                     : null,
                 OsdpDefaultLedColor: osdp
                     ? _form.OsdpDefaultLedColor
+                    : null,
+                HasDisplay: osdp && _form.HasDisplay,
+                DisplayRows: osdp && _form.HasDisplay
+                    ? _form.DisplayRows
+                    : null,
+                DisplayColumns: osdp && _form.HasDisplay
+                    ? _form.DisplayColumns
+                    : null,
+                HasKeypad: _form.HasKeypad,
+                WiegandKeypadMode: wiegandKeypad
+                    ? _form.WiegandKeypadMode
+                    : null,
+                WiegandKeypadFacilityCode: wiegandKeypad && _form.WiegandKeypadMode == WiegandKeypadMode.Pin26
+                    ? _form.WiegandKeypadFacilityCode
                     : null);
 
             if (Editing is null)
@@ -354,6 +375,13 @@ public partial class DoorEditDialog
         return Task.CompletedTask;
     }
 
+    private static string KeypadModeHelp(WiegandKeypadMode mode) => mode switch
+    {
+        WiegandKeypadMode.EightBit => "Each key is sent as 8 bits: the inverted key nibble, then the key nibble (1 = 1110 0001).",
+        WiegandKeypadMode.Pin26 => "Digits are buffered until # (* clears) and sent as the card number of a 26-bit frame.",
+        var _ => "Each key is sent as its own 4-bit burst; * = 1010, # = 1011. The HID default.",
+    };
+
     private Task OnProtocolChanged(ProtocolType value)
     {
         _form.Protocol = value;
@@ -452,6 +480,19 @@ public partial class DoorEditDialog
         public int? OsdpReplyTimeoutMilliseconds { get; set; }
 
         public OsdpLedColor? OsdpDefaultLedColor { get; set; }
+
+        // --- Reader peripherals ---
+        public bool HasDisplay { get; set; }
+
+        public byte? DisplayRows { get; set; }
+
+        public byte? DisplayColumns { get; set; }
+
+        public bool HasKeypad { get; set; }
+
+        public WiegandKeypadMode WiegandKeypadMode { get; set; } = WiegandKeypadMode.FourBit;
+
+        public byte? WiegandKeypadFacilityCode { get; set; }
 
         public bool HasDps { get; set; }
 

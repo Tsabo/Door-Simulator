@@ -104,6 +104,20 @@ public class DoorConfigEntity
     // must resolve to the simulator's stock idle color (Off).
     public string? OsdpDefaultLedColor { get; set; }
 
+    // --- Reader peripherals ---
+    public bool HasDisplay { get; set; }
+
+    public byte? DisplayRows { get; set; }
+
+    public byte? DisplayColumns { get; set; }
+
+    public bool HasKeypad { get; set; }
+
+    // Stored as a string like the other enums; null resolves to FourBit.
+    public string? WiegandKeypadMode { get; set; }
+
+    public byte? WiegandKeypadFacilityCode { get; set; }
+
     // Named arguments throughout: DoorConfiguration is a wide positional record, and two
     // transposed same-typed arguments would compile silently and mis-assign both fields.
     public DoorConfiguration ToDto() => new(
@@ -159,7 +173,15 @@ public class DoorConfigEntity
         OsdpReplyTimeoutMilliseconds,
         Enum.TryParse<OsdpLedColor>(OsdpDefaultLedColor, true, out var ledColor)
             ? ledColor
-            : null);
+            : null,
+        HasDisplay,
+        DisplayRows,
+        DisplayColumns,
+        HasKeypad,
+        Enum.TryParse<WiegandKeypadMode>(WiegandKeypadMode, true, out var keypadMode)
+            ? keypadMode
+            : null,
+        WiegandKeypadFacilityCode);
 
     public static DoorConfigEntity FromDto(DoorConfiguration dto)
     {
@@ -225,5 +247,12 @@ public class DoorConfigEntity
         OsdpConnectionTimeoutSeconds = dto.OsdpConnectionTimeoutSeconds;
         OsdpReplyTimeoutMilliseconds = dto.OsdpReplyTimeoutMilliseconds;
         OsdpDefaultLedColor = dto.OsdpDefaultLedColor?.ToString();
+
+        HasDisplay = dto.HasDisplay;
+        DisplayRows = dto.DisplayRows;
+        DisplayColumns = dto.DisplayColumns;
+        HasKeypad = dto.HasKeypad;
+        WiegandKeypadMode = dto.WiegandKeypadMode?.ToString();
+        WiegandKeypadFacilityCode = dto.WiegandKeypadFacilityCode;
     }
 }

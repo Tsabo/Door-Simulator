@@ -19,6 +19,12 @@ public interface IReaderSimulator
     /// </summary>
     ReaderLedState? LedState { get; }
 
+    /// <summary>
+    /// The character display as last written by the panel via <c>osdp_TEXT</c>.
+    /// Null for Wiegand (no text channel) and for OSDP doors without <see cref="DoorConfiguration.HasDisplay" />.
+    /// </summary>
+    ReaderDisplayState? DisplayState { get; }
+
     /// <summary>True while the DPS relay is asserted (door open signal active).</summary>
     bool IsDoorOpen { get; }
 
@@ -36,6 +42,14 @@ public interface IReaderSimulator
 
     /// <summary>Transmit an arbitrary raw bit-stream — no format calculation.</summary>
     Task SendBitsAsync(string bits);
+
+    /// <summary>
+    /// Transmit keypad presses (0-9, * and #). OSDP sends one osdp_KEYPAD reply; Wiegand frames
+    /// the keys per <see cref="DoorConfiguration.WiegandKeypadMode" />.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The door has no keypad.</exception>
+    /// <exception cref="ArgumentException">The keys are not valid for this door's keypad mode.</exception>
+    Task SendKeypadAsync(string keys);
 
     /// <summary>Full access cycle: card read → door opens → door closes.</summary>
     Task SimulateAccessCycleAsync(CardEntry card, int cardToDoorDelayMs, int doorOpenMs);

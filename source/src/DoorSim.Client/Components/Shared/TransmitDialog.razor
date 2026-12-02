@@ -41,7 +41,20 @@
             }
         </MudPaper>
 
-        @if (IsRawBits)
+        @if (IsKeypad)
+        {
+            <MudTextField T="string"
+                          @bind-Value="_keys"
+                          Label="Keys"
+                          HelperText="Digits 0-9, * and #"
+                          Immediate="true"
+                          MaxLength="32"
+                          Variant="Variant.Outlined"
+                          Class="mono"
+                          Error="@(KeysError is not null)"
+                          ErrorText="@KeysError" />
+        }
+        else if (IsRawBits)
         {
             <MudTextField T="string"
                           @bind-Value="_bits"
@@ -111,7 +124,10 @@
                    ToStringFunc="@DoorLabel">
             @foreach (var door in Doors)
             {
-                <MudSelectItem T="int" Value="@door.Id">@door.Label</MudSelectItem>
+                var noKeypad = IsKeypad && !door.HasKeypad;
+                <MudSelectItem T="int" Value="@door.Id" Disabled="@noKeypad">
+                    @door.Label@(noKeypad ? " — no keypad" : "")
+                </MudSelectItem>
             }
         </MudSelect>
 

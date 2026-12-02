@@ -1,6 +1,7 @@
 @page "/settings"
 @inject SettingsApiClient SettingsClient
 @inject SystemApiClient SystemClient
+@inject ReaderViewPreferences ReaderPrefs
 
 <PageTitle>Settings — DoorSim</PageTitle>
 
@@ -109,6 +110,57 @@ else
         </MudItem>
 
         <MudItem xs="12" md="6">
+            <MudCard Class="mb-3">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Reader Display</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Tertiary">
+                            How mock readers look on the Reader Panel. Saved in this browser only.
+                        </MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+
+                <MudCardContent>
+                    <div class="d-flex flex-wrap align-start gap-6">
+                        <div style="flex: 1 1 200px;">
+                            <MudSelect T="double" Value="@ReaderPrefs.Scale"
+                                       ValueChanged="@ReaderPrefs.SetScaleAsync"
+                                       Label="Reader size"
+                                       Variant="Variant.Outlined"
+                                       Margin="Margin.Dense"
+                                       Class="mb-4">
+                                @foreach (var scale in ReaderViewPreferences.Scales)
+                                {
+                                    <MudSelectItem T="double" Value="@scale">@($"{scale * 100:0}%")</MudSelectItem>
+                                }
+                            </MudSelect>
+
+                            <MudSelect T="ReaderLcdStyle" Value="@ReaderPrefs.LcdStyle"
+                                       ValueChanged="@ReaderPrefs.SetLcdStyleAsync"
+                                       Label="LCD style"
+                                       HelperText="Applies to OSDP doors with an LCD."
+                                       Variant="Variant.Outlined"
+                                       Margin="Margin.Dense">
+                                <MudSelectItem T="ReaderLcdStyle" Value="@ReaderLcdStyle.Blue">Blue backlight</MudSelectItem>
+                                <MudSelectItem T="ReaderLcdStyle" Value="@ReaderLcdStyle.Green">Green STN</MudSelectItem>
+                                <MudSelectItem T="ReaderLcdStyle" Value="@ReaderLcdStyle.Amber">Amber</MudSelectItem>
+                                <MudSelectItem T="ReaderLcdStyle" Value="@ReaderLcdStyle.Oled">OLED white</MudSelectItem>
+                            </MudSelect>
+                        </div>
+
+                        <MockReader Label="Preview"
+                                    Protocol="ProtocolType.Osdp"
+                                    IsConnected="true"
+                                    LedState="@(new ReaderLedState(OsdpLedColor.Green, false, false))"
+                                    HasDisplay="true"
+                                    HasKeypad="true"
+                                    Display="@PreviewDisplay"
+                                    Scale="@ReaderPrefs.Scale"
+                                    LcdStyle="@ReaderPrefs.LcdStyle" />
+                    </div>
+                </MudCardContent>
+            </MudCard>
+
             <MudCard>
                 <MudCardHeader>
                     <CardHeaderContent>

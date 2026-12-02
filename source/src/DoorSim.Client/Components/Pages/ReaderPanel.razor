@@ -3,6 +3,7 @@
 @inject CardApiClient Cards
 @inject DoorApiClient Doors
 @inject IDialogService Dialog
+@inject ReaderViewPreferences ReaderPrefs
 @implements IAsyncDisposable
 
 <PageTitle>Reader Panel — DoorSim</PageTitle>
@@ -47,8 +48,9 @@ else
                     </MudCardHeader>
 
                     <MudCardContent Style="padding-top: 5px;">
-                        @* ── Top row: reader SVG  |  status chips  |  door SVG ── *@
-                        <div class="d-flex gap-3 align-start mb-3">
+                        @* ── Top row: reader SVG  |  status chips  |  door SVG. Wraps so a wide or
+                              scaled-up reader pushes the door below instead of overflowing. ── *@
+                        <div class="d-flex flex-wrap gap-3 align-start mb-3">
 
                             @* Reader + chips *@
                             <div style="flex: 1 1 auto; min-width: 0;">
@@ -57,7 +59,16 @@ else
                                                 Protocol="@door.Protocol"
                                                 IsConnected="@(_connectivity.TryGetValue(doorId, out var conn) && conn)"
                                                 LedState="@(_ledStates.GetValueOrDefault(doorId))"
-                                                SimStatus="@_statuses[doorId]" />
+                                                SimStatus="@_statuses[doorId]"
+                                                HasDisplay="@door.HasDisplay"
+                                                HasKeypad="@door.HasKeypad"
+                                                DisplayRows="@(door.DisplayRows ?? ReaderDisplayDefaults.Rows)"
+                                                DisplayColumns="@(door.DisplayColumns ?? ReaderDisplayDefaults.Columns)"
+                                                Display="@(_displays.GetValueOrDefault(doorId))"
+                                                Scale="@ReaderPrefs.Scale"
+                                                LcdStyle="@ReaderPrefs.LcdStyle"
+                                                KeysDisabled="@IsBusy(doorId)"
+                                                OnKey="@(key => OnReaderKeyAsync(door, key))" />
 
                                     <MudStack Spacing="1" Style="flex-wrap: wrap; align-content: flex-start;">
                                         <MudChip T="string" Size="Size.Small" Color="Color.Primary"
@@ -138,6 +149,28 @@ else
                             </MudAlert>
                         }
 
+                        @* ── Keypad entry: reader keys append here; '#' (or Send / Enter) transmits ── *@
+                        @if (door.HasKeypad)
+                        {
+                            <MudTextField T="string"
+                                          Value="@_keypadBuffers.GetValueOrDefault(doorId)"
+                                          ValueChanged="@(v => _keypadBuffers[doorId] = v)"
+                                          Label="Keypad"
+                                          Placeholder="e.g. 1234#"
+                                          HelperText="@KeypadHelperText(door)"
+                                          Immediate="true"
+                                          MaxLength="32"
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense"
+                                          Class="mt-2"
+                                          OnKeyDown="@(e => OnKeypadFieldKeyDownAsync(door, e))"
+                                          Adornment="Adornment.End"
+                                          AdornmentIcon="@Icons.Material.Filled.Send"
+                                          AdornmentAriaLabel="Send keys"
+                                          OnAdornmentClick="@(() => SendKeypadAsync(door))"
+                                          Disabled="@IsBusy(doorId)" />
+                        }
+
                         @if (_errors.TryGetValue(doorId, out var err) && err is not null)
                         {
                             <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@err</MudAlert>
@@ -188,7 +221,7 @@ else
                             }
 
                             @* Fallback when nothing is actionable *@
-                            @if (!hasCard && !hasDps)
+                            @if (!hasCard && !hasDps && !door.HasKeypad)
                             {
                                 <MudAlert Severity="Severity.Info" Dense="true">
                                     Add a card or configure DPS / REX to enable controls.

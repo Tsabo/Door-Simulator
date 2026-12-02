@@ -73,6 +73,10 @@ public sealed class DoorSimulator : IReaderSimulator, IDisposable
     public ReaderLedState? LedState => null;
 
     /// <inheritdoc />
+    /// <remarks>Wiegand has no text channel, so there is never a display.</remarks>
+    public ReaderDisplayState? DisplayState => null;
+
+    /// <inheritdoc />
     public bool IsDoorOpen => _isDoorOpen;
 
     /// <inheritdoc />
@@ -120,6 +124,27 @@ public sealed class DoorSimulator : IReaderSimulator, IDisposable
             Config.Id, bits.Length);
 
         return Task.Run(() => _transmitter!.Send(bits));
+    }
+
+    /// <inheritdoc />
+    public Task SendKeypadAsync(string keys)
+    {
+        EnsureWiegand();
+        KeypadEncoding.ThrowIfInvalid(Config, keys);
+
+        var mode = KeypadEncoding.EffectiveMode(Config);
+        var frames = KeypadEncoding.WiegandFrames(keys, mode, Config.WiegandKeypadFacilityCode ?? 0);
+
+        _logger.LogInformation(
+            "Door {Id}: keypad send {Mode} ({KeyCount} keys, {FrameCount} frames)",
+            Config.Id, mode, keys.Length, frames.Count);
+        _logger.LogDebug("Door {Id}: keypad frames {Frames}", Config.Id, string.Join(" ", frames));
+
+        return Task.Run(() =>
+        {
+            foreach (var frame in frames)
+                _transmitter!.Send(frame);
+        });
     }
 
     // -------------------------------------------------------------------------

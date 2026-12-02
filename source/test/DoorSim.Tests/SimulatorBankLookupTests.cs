@@ -80,6 +80,8 @@ public class SimulatorBankLookupTests
 
         public ReaderLedState? LedState => null;
 
+        public ReaderDisplayState? DisplayState => null;
+
         public bool IsDoorOpen => false;
 
         public bool IsRexActive => false;
@@ -91,6 +93,8 @@ public class SimulatorBankLookupTests
         public Task SendCardAsync(ulong cardNumber, ushort facilityCode, CustomCardFormat format) => Task.CompletedTask;
 
         public Task SendBitsAsync(string bits) => Task.CompletedTask;
+
+        public Task SendKeypadAsync(string keys) => Task.CompletedTask;
 
         public Task SimulateAccessCycleAsync(CardEntry card, int cardToDoorDelayMs, int doorOpenMs) => Task.CompletedTask;
 

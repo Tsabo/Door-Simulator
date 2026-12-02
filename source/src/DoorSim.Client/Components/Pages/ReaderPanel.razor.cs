@@ -1,4 +1,5 @@
 using DoorSim.Client.Components.Shared;
+using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 
 namespace DoorSim.Client.Components.Pages;
@@ -14,6 +15,8 @@ public partial class ReaderPanel
     private DoorConfiguration[] _doors = [];
     private readonly Dictionary<int, string?> _errors = [];
     private readonly Dictionary<int, ReaderLedState?> _ledStates = [];
+    private readonly Dictionary<int, ReaderDisplayState?> _displays = [];
+    private readonly Dictionary<int, string?> _keypadBuffers = [];
     private bool _loading = true;
     private readonly Dictionary<int, int> _queueDepths = [];
     private readonly Dictionary<int, bool> _rexActive = [];
@@ -23,12 +26,16 @@ public partial class ReaderPanel
 
     public async ValueTask DisposeAsync()
     {
+        ReaderPrefs.Changed -= OnReaderPrefsChanged;
         await _cts.CancelAsync();
         _cts.Dispose();
     }
 
     protected override async Task OnInitializedAsync()
     {
+        ReaderPrefs.EnsureLoaded();
+        ReaderPrefs.Changed += OnReaderPrefsChanged;
+
         try
         {
             var doorsTask = Doors.GetAllAsync();
@@ -42,6 +49,7 @@ public partial class ReaderPanel
                 _statuses[door.Id] = SimulationStatus.Idle;
                 _connectivity[door.Id] = false;
                 _ledStates[door.Id] = null;
+                _displays[door.Id] = null;
                 _selectedCard[door.Id] = _cards.Length > 0
                     ? _cards[0].Id
                     : 0;
@@ -83,6 +91,9 @@ public partial class ReaderPanel
 
                     if (_ledStates.ContainsKey(u.DoorId))
                         _ledStates[u.DoorId] = u.LedState;
+
+                    if (_displays.ContainsKey(u.DoorId))
+                        _displays[u.DoorId] = u.Display;
 
                     if (_doorOpen.ContainsKey(u.DoorId))
                         _doorOpen[u.DoorId] = u.DoorIsOpen;
@@ -133,6 +144,54 @@ public partial class ReaderPanel
             _errors[doorId] = ex.Message;
         }
     }
+
+    // ── Keypad ───────────────────────────────────────────────────────────────
+
+    // Reader keys accumulate in the door's keypad field; '#' sends the buffer (including the
+    // '#') as one keypad entry, the way a buffering reader submits a PIN.
+    private async Task OnReaderKeyAsync(DoorConfiguration door, char key)
+    {
+        _keypadBuffers[door.Id] = (_keypadBuffers.GetValueOrDefault(door.Id) ?? "") + key;
+
+        if (key == '#')
+            await SendKeypadAsync(door);
+    }
+
+    private async Task OnKeypadFieldKeyDownAsync(DoorConfiguration door, KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" or "NumpadEnter")
+            await SendKeypadAsync(door);
+    }
+
+    private async Task SendKeypadAsync(DoorConfiguration door)
+    {
+        var keys = _keypadBuffers.GetValueOrDefault(door.Id)?.Trim();
+        if (string.IsNullOrEmpty(keys))
+            return;
+
+        _errors[door.Id] = null;
+        try
+        {
+            await Sim.SendKeypadAsync(new KeypadRequest(door.Id, keys));
+            _keypadBuffers[door.Id] = null;
+        }
+        catch (Exception ex)
+        {
+            _errors[door.Id] = ex.Message;
+        }
+    }
+
+    private static string KeypadHelperText(DoorConfiguration door) =>
+        door.Protocol == ProtocolType.Osdp
+            ? "Sent as one osdp_KEYPAD reply. Keys: 0-9 * #"
+            : (door.WiegandKeypadMode ?? WiegandKeypadMode.FourBit) switch
+            {
+                WiegandKeypadMode.EightBit => "8-bit burst per key. Keys: 0-9 * #",
+                WiegandKeypadMode.Pin26 => "26-bit PIN, sent on # (* clears)",
+                var _ => "4-bit burst per key. Keys: 0-9 * #",
+            };
+
+    private void OnReaderPrefsChanged() => InvokeAsync(StateHasChanged);
 
     // ── Direct DPS / REX control ─────────────────────────────────────────────
 

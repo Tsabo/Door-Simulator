@@ -29,6 +29,8 @@ public class SimulationEventEntity
 
     public string? RawBits { get; set; }
 
+    public string? KeypadKeys { get; set; }
+
     public DateTimeOffset EnqueuedAt { get; set; }
 
     public DateTimeOffset StartedAt { get; set; }
@@ -47,7 +49,7 @@ public class SimulationEventEntity
         ItemId, DoorId, Label, Protocol, Kind, Outcome,
         CardEntryId, CardNumber, FacilityCode, Format, RawBits,
         EnqueuedAt, StartedAt, CompletedAt,
-        QueueWaitMs, DurationMs, QueueDepthAtEnqueue, Error, CustomFormatId);
+        QueueWaitMs, DurationMs, QueueDepthAtEnqueue, Error, CustomFormatId, KeypadKeys);
 
     public static SimulationEventEntity FromDto(SimulationEventRecord dto) => new()
     {
@@ -63,6 +65,7 @@ public class SimulationEventEntity
         Format = dto.Format,
         CustomFormatId = dto.CustomFormatId,
         RawBits = dto.RawBits,
+        KeypadKeys = dto.KeypadKeys,
         EnqueuedAt = dto.EnqueuedAt,
         StartedAt = dto.StartedAt,
         CompletedAt = dto.CompletedAt,

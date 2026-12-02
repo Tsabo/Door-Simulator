@@ -14,3 +14,8 @@ public record RawCardRequest(
 public record RawBitsRequest(
     int ReaderId,
     string Bits);
+
+/// <summary>Keypad entry — keys 0-9, '*' and '#', sent in order.</summary>
+public record KeypadRequest(
+    int ReaderId,
+    string Keys);

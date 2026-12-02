@@ -123,6 +123,38 @@ public static class SimulationEndpoints
             .Produces<string>(StatusCodes.Status404NotFound)
             .Produces<string>(StatusCodes.Status409Conflict);
 
+        group.MapPost("/keypad", async (KeypadRequest request, SimulationOrchestrator orchestrator, IReaderBank bank) =>
+            {
+                var validationError = SimulationValidation.Validate(request);
+
+                if (validationError is not null)
+                    return Results.BadRequest(validationError);
+
+                if (MissingReader(bank, request.ReaderId) is { } missing)
+                    return missing;
+
+                var doorError = KeypadEncoding.ValidateFor(bank.GetReader(request.ReaderId).Config, request.Keys);
+
+                if (doorError is not null)
+                    return Results.BadRequest(doorError);
+
+                await orchestrator.SendKeypadAsync(request);
+
+                return Results.Ok();
+            })
+            .WithName("SendKeypad")
+            .WithSummary("Send keypad presses (0-9, * and #) from a reader with a keypad.")
+            .WithDescription(
+                "The door must have 'Has keypad' enabled. For OSDP, the keys are queued as a single osdp_KEYPAD " +
+                "reply (* is reported as 0x7F, # as 0x0D). For Wiegand, the door's keypad mode decides the framing: " +
+                "FourBit and EightBit send one burst per key; Pin26 buffers digits until '#' (with '*' clearing the " +
+                "buffer) and sends each PIN as the card number of a 26-bit frame with the configured facility code, " +
+                "so in Pin26 mode the keys must end with '#'.")
+            .Produces(StatusCodes.Status200OK)
+            .Produces<string>(StatusCodes.Status400BadRequest)
+            .Produces<string>(StatusCodes.Status404NotFound)
+            .Produces<string>(StatusCodes.Status409Conflict);
+
         group.MapPost("/raw-event", async (RawDoorEventRequest request, SimulationOrchestrator orchestrator, IReaderBank bank, CardFormatService formatService) =>
             {
                 var validationError = SimulationValidation.Validate(request);

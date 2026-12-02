@@ -11,4 +11,5 @@ public record SimulationEventContext(
     ushort? FacilityCode = null,
     WiegandFormat? Format = null,
     string? RawBits = null,
-    int? CustomFormatId = null);
+    int? CustomFormatId = null,
+    string? KeypadKeys = null);

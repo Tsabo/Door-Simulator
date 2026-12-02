@@ -411,7 +411,8 @@ public sealed class ReaderWorkQueue : IAsyncDisposable
                 outcome == SimulationEventOutcome.Error
                     ? workException?.Message
                     : null,
-                item.Telemetry.CustomFormatId));
+                item.Telemetry.CustomFormatId,
+                item.Telemetry.KeypadKeys));
         }
         catch (Exception ex)
         {

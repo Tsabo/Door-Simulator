@@ -13,4 +13,5 @@ public enum SimulationEventKind
     DoorOpen,
     DoorClose,
     QuickRex,
+    KeypadEntry,
 }

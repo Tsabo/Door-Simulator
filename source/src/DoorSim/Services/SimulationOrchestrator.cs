@@ -137,6 +137,24 @@ public class SimulationOrchestrator(
             .ConfigureAwait(false);
     }
 
+    public async Task SendKeypadAsync(KeypadRequest request, CancellationToken ct = default)
+    {
+        if (!bank.TryGetReader(request.ReaderId, out var simulator))
+            throw new KeyNotFoundException($"Reader {request.ReaderId} not found in the active bank.");
+
+        var description = $"Keypad ({request.Keys})";
+        var queue = GetOrCreateQueue(request.ReaderId);
+
+        await queue.EnqueueAsync(async itemCt =>
+            {
+                itemCt.ThrowIfCancellationRequested();
+                await simulator.SendKeypadAsync(request.Keys).ConfigureAwait(false);
+            }, description, null, ct, new SimulationEventContext(
+                SimulationEventKind.KeypadEntry,
+                KeypadKeys: request.Keys))
+            .ConfigureAwait(false);
+    }
+
     public async Task RunRawEventAsync(RawDoorEventRequest request, CancellationToken ct = default)
     {
         if (!bank.TryGetReader(request.ReaderId, out var simulator))
@@ -289,6 +307,15 @@ public class SimulationOrchestrator(
             : null;
 
     /// <summary>
+    /// Returns the character display as last written by the panel via osdp_TEXT.
+    /// Null for Wiegand and for doors without a display.
+    /// </summary>
+    public ReaderDisplayState? GetDisplayState(int readerId) =>
+        bank.TryGetReader(readerId, out var sim)
+            ? sim.DisplayState
+            : null;
+
+    /// <summary>
     /// Snapshot of every active door's status, queue depth, active action, queue snapshot, and connectivity.
     /// Used by the SSE stream endpoint to push updates to clients.
     /// </summary>
@@ -308,7 +335,8 @@ public class SimulationOrchestrator(
                 sim?.IsRexActive ?? false,
                 queue?.QueueDepth ?? 0,
                 queue?.CurrentAction,
-                queue?.GetSnapshot() ?? []);
+                queue?.GetSnapshot() ?? [],
+                sim?.DisplayState);
         })
     ];
 

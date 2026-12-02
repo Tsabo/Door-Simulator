@@ -205,6 +205,68 @@ public class DoorConfigValidationTests
         await Assert.That(error!).Contains("cannot have both a GPIO DPS pin and a Modbus DPS channel");
     }
 
+    [Test]
+    [Arguments((byte)0)]
+    [Arguments((byte)5)]
+    public async Task Create_DisplayRowsOutOfRange_ReturnsError(byte rows)
+    {
+        using var fixture = new TestDbFixture();
+        var svc = new DoorConfigService(fixture.Db);
+
+        var (result, error) = await svc.CreateAsync(MakeOsdpDoor() with { HasDisplay = true, DisplayRows = rows });
+
+        await Assert.That(result).IsNull();
+        await Assert.That(error!).Contains("Display rows must be between 1 and 4");
+    }
+
+    [Test]
+    [Arguments((byte)7)]
+    [Arguments((byte)41)]
+    public async Task Create_DisplayColumnsOutOfRange_ReturnsError(byte columns)
+    {
+        using var fixture = new TestDbFixture();
+        var svc = new DoorConfigService(fixture.Db);
+
+        var (result, error) = await svc.CreateAsync(MakeOsdpDoor() with { HasDisplay = true, DisplayColumns = columns });
+
+        await Assert.That(result).IsNull();
+        await Assert.That(error!).Contains("Display columns must be between 8 and 40");
+    }
+
+    [Test]
+    public async Task Create_ReaderPeripherals_RoundTrip()
+    {
+        using var fixture = new TestDbFixture();
+        var svc = new DoorConfigService(fixture.Db);
+
+        var (osdp, osdpError) = await svc.CreateAsync(MakeOsdpDoor() with
+        {
+            HasDisplay = true,
+            DisplayRows = 4,
+            DisplayColumns = 20,
+            HasKeypad = true,
+        });
+        var (wiegand, wiegandError) = await svc.CreateAsync(MakeWiegandDoor() with
+        {
+            HasKeypad = true,
+            WiegandKeypadMode = WiegandKeypadMode.Pin26,
+            WiegandKeypadFacilityCode = 42,
+        });
+
+        await Assert.That(osdpError).IsNull();
+        await Assert.That(wiegandError).IsNull();
+
+        var savedOsdp = await svc.GetAsync(osdp!.Id);
+        var savedWiegand = await svc.GetAsync(wiegand!.Id);
+
+        await Assert.That(savedOsdp!.HasDisplay).IsTrue();
+        await Assert.That(savedOsdp.DisplayRows).IsEqualTo((byte)4);
+        await Assert.That(savedOsdp.DisplayColumns).IsEqualTo((byte)20);
+        await Assert.That(savedOsdp.HasKeypad).IsTrue();
+        await Assert.That(savedWiegand!.WiegandKeypadMode).IsEqualTo(WiegandKeypadMode.Pin26);
+        await Assert.That(savedWiegand.WiegandKeypadFacilityCode).IsEqualTo((byte)42);
+    }
+
     private sealed class TestDbFixture : IDisposable
     {
         private readonly SqliteConnection _connection;

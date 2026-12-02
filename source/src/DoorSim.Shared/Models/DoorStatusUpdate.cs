@@ -13,4 +13,5 @@ public record DoorStatusUpdate(
     bool RexIsActive = false,
     int QueueDepth = 0,
     string? CurrentAction = null,
-    IReadOnlyList<SimulationQueueItemDto>? Queue = null);
+    IReadOnlyList<SimulationQueueItemDto>? Queue = null,
+    ReaderDisplayState? Display = null);

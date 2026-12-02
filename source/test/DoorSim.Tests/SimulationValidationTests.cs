@@ -18,6 +18,30 @@ public class SimulationValidationTests
     }
 
     [Test]
+    public async Task KeypadRequest_InvalidReaderId_ReturnsError()
+    {
+        var error = SimulationValidation.Validate(new KeypadRequest(0, "1234#"));
+
+        await Assert.That(error).Contains("ReaderId must be greater than zero");
+    }
+
+    [Test]
+    [Arguments("", "cannot be empty")]
+    [Arguments("12x#", "only the digits")]
+    public async Task KeypadRequest_InvalidKeys_ReturnsError(string keys, string message)
+    {
+        var error = SimulationValidation.Validate(new KeypadRequest(1, keys));
+
+        await Assert.That(error).Contains(message);
+    }
+
+    [Test]
+    public async Task KeypadRequest_Valid_ReturnsNull()
+    {
+        await Assert.That(SimulationValidation.Validate(new KeypadRequest(1, "1234*#"))).IsNull();
+    }
+
+    [Test]
     [Arguments(DoorEventType.CardReadOnly)]
     [Arguments(DoorEventType.AccessCycle)]
     public async Task DoorEventRequest_MissingCardEntryId_ReturnsError(DoorEventType type)

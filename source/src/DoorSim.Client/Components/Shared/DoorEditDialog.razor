@@ -99,6 +99,86 @@
                 }
             </MudTabPanel>
 
+            <MudTabPanel Text="Reader">
+                <MudSwitch T="bool" @bind-Value="_form.HasKeypad"
+                           Label="Has keypad"
+                           Color="Color.Primary"
+                           Class="mt-4" />
+                <MudText Typo="Typo.caption" Color="Color.Tertiary" Class="d-block mb-4">
+                    Adds a 3×4 keypad to the mock reader and enables PIN entry from the Reader Panel, the API and MCP.
+                </MudText>
+
+                @if (_form is { HasKeypad: true, Protocol: ProtocolType.Wiegand })
+                {
+                    <MudSelect T="WiegandKeypadMode" @bind-Value="_form.WiegandKeypadMode"
+                               Label="Wiegand keypad format"
+                               HelperText="@KeypadModeHelp(_form.WiegandKeypadMode)"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Class="mb-4">
+                        <MudSelectItem Value="@WiegandKeypadMode.FourBit">4-bit per key</MudSelectItem>
+                        <MudSelectItem Value="@WiegandKeypadMode.EightBit">8-bit per key</MudSelectItem>
+                        <MudSelectItem Value="@WiegandKeypadMode.Pin26">26-bit buffered PIN</MudSelectItem>
+                    </MudSelect>
+
+                    @if (_form.WiegandKeypadMode == WiegandKeypadMode.Pin26)
+                    {
+                        <MudNumericField T="byte?" @bind-Value="_form.WiegandKeypadFacilityCode"
+                                         Label="PIN facility code"
+                                         Min="0"
+                                         Max="255"
+                                         Placeholder="0"
+                                         HelperText="Facility code sent in the 26-bit PIN frame."
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense"
+                                         Class="mb-4" />
+                    }
+                }
+
+                <MudSwitch T="bool" @bind-Value="_form.HasDisplay"
+                           Label="Has LCD"
+                           Color="Color.Primary"
+                           Disabled="@(_form.Protocol != ProtocolType.Osdp)" />
+                <MudText Typo="Typo.caption" Color="Color.Tertiary" Class="d-block mb-4">
+                    @if (_form.Protocol == ProtocolType.Osdp)
+                    {
+                        <span>
+                            Shows the panel's osdp_TEXT on a character display. Also advertises text output in
+                            osdp_PDCAP, unless Text output is set explicitly under Advanced OSDP.
+                        </span>
+                    }
+                    else
+                    {
+                        <span>OSDP only — Wiegand has no text channel.</span>
+                    }
+                </MudText>
+
+                @if (_form is { HasDisplay: true, Protocol: ProtocolType.Osdp })
+                {
+                    <div class="d-flex gap-3">
+                        <MudSelect T="byte?" @bind-Value="_form.DisplayRows"
+                                   Label="Rows"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense">
+                            <MudSelectItem T="byte?" Value="@((byte?)null)">Default (@ReaderDisplayDefaults.Rows)</MudSelectItem>
+                            @for (byte rows = 1; rows <= ReaderDisplayDefaults.MaxRows; rows++)
+                            {
+                                var value = rows;
+                                <MudSelectItem T="byte?" Value="@((byte?)value)">@value</MudSelectItem>
+                            }
+                        </MudSelect>
+
+                        <MudNumericField T="byte?" @bind-Value="_form.DisplayColumns"
+                                         Label="Columns"
+                                         Min="@ReaderDisplayDefaults.MinColumns"
+                                         Max="@ReaderDisplayDefaults.MaxColumns"
+                                         Placeholder="@ReaderDisplayDefaults.Columns.ToString()"
+                                         Variant="Variant.Outlined"
+                                         Margin="Margin.Dense" />
+                    </div>
+                }
+            </MudTabPanel>
+
             <MudTabPanel Text="Advanced OSDP" Disabled="@(_form.Protocol != ProtocolType.Osdp)">
                 <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4 mt-4">
                     These settings change only what the PD <b>declares</b> to the panel. DoorSim's actual
