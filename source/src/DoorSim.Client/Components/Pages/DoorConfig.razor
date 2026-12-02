@@ -62,7 +62,12 @@ else
                     </MudTooltip>
                 }
             </MudTd>
-            <MudTd DataLabel="D0 / Port">@(context.Protocol == ProtocolType.Wiegand ? (context.D0Pin?.ToString() ?? "—") : (context.OsdpSerialPort ?? "—"))</MudTd>
+            <MudTd DataLabel="D0 / Port">@(context.Protocol == ProtocolType.Wiegand ? (context.D0Pin?.ToString() ?? "—") : (context.OsdpTransport switch
+                {
+                    OsdpTransport.TcpListen => $"tcp:{context.OsdpTcpPort}",
+                    OsdpTransport.TcpConnect => $"{context.OsdpTcpHost}:{context.OsdpTcpPort}",
+                    _ => context.OsdpSerialPort ?? "—",
+                }))</MudTd>
             <MudTd DataLabel="D1 / OSDP Addr">
                 @(context.Protocol == ProtocolType.Wiegand ? (context.D1Pin?.ToString() ?? "—") : (context.OsdpAddress?.ToString() ?? "—"))
             </MudTd>

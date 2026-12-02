@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Hosting.WindowsServices;
+
 namespace DoorSim.Hosting;
 
 /// <summary>
@@ -12,6 +14,10 @@ namespace DoorSim.Hosting;
 /// <item>
 /// Linux: <c>/var/lib/doorsim</c> — the Pi install location — when it can be created and written;
 /// otherwise the per-user data folder (e.g. a desktop Linux user without root).
+/// </item>
+/// <item>
+/// Windows service: <c>%ProgramData%\DoorSim</c>, so data does not land in the service
+/// account's hidden profile.
 /// </item>
 /// <item>
 /// Windows / macOS: the per-user data folder
@@ -35,13 +41,20 @@ public static class DataPaths
             OperatingSystem.IsLinux(),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
                 Environment.SpecialFolderOption.Create), "DoorSim"),
-            TryPrepare);
+            TryPrepare,
+            // A Windows service typically runs as LocalSystem, whose "local app data" is a hidden
+            // system-profile folder. Use the machine-wide %ProgramData%\DoorSim instead.
+            WindowsServiceHelpers.IsWindowsService()
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData,
+                    Environment.SpecialFolderOption.Create), "DoorSim")
+                : null);
 
     internal static string EnsureRoot(string? configured,
         string? environment,
         bool isLinux,
         string userDirectory,
-        Func<string, bool> tryPrepare)
+        Func<string, bool> tryPrepare,
+        string? windowsServiceDirectory = null)
     {
         var explicitRoot = !string.IsNullOrWhiteSpace(configured) ? configured
             : !string.IsNullOrWhiteSpace(environment) ? environment
@@ -53,6 +66,13 @@ public static class DataPaths
             Directory.CreateDirectory(explicitRoot);
 
             return explicitRoot;
+        }
+
+        if (windowsServiceDirectory is not null)
+        {
+            Directory.CreateDirectory(windowsServiceDirectory);
+
+            return windowsServiceDirectory;
         }
 
         if (isLinux && tryPrepare(LinuxSystemDirectory))

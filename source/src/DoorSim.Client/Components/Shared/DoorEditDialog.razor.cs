@@ -39,6 +39,9 @@ public partial class DoorEditDialog
                 D1Pin = door.D1Pin,
                 OsdpAddress = door.OsdpAddress,
                 OsdpSerialPort = door.OsdpSerialPort,
+                OsdpTransport = door.OsdpTransport,
+                OsdpTcpHost = door.OsdpTcpHost,
+                OsdpTcpPort = door.OsdpTcpPort,
                 OsdpBaudRate = door.OsdpBaudRate,
                 OsdpNakManufacturerCommand = door.OsdpNakManufacturerCommand,
                 OsdpCapContactStatusCompliance = door.OsdpCapContactStatusCompliance,
@@ -140,7 +143,7 @@ public partial class DoorEditDialog
                 _form.Protocol == ProtocolType.Osdp
                     ? _form.OsdpAddress
                     : null,
-                _form.Protocol == ProtocolType.Osdp
+                _form is { Protocol: ProtocolType.Osdp, OsdpTransport: OsdpTransport.Serial }
                     ? _form.OsdpSerialPort
                     : null,
                 _form.Protocol == ProtocolType.Osdp
@@ -261,6 +264,15 @@ public partial class DoorEditDialog
                     : null,
                 OsdpDefaultLedColor: osdp
                     ? _form.OsdpDefaultLedColor
+                    : null,
+                OsdpTransport: osdp
+                    ? _form.OsdpTransport
+                    : OsdpTransport.Serial,
+                OsdpTcpHost: osdp && _form.OsdpTransport == OsdpTransport.TcpConnect
+                    ? NullIfBlank(_form.OsdpTcpHost)
+                    : null,
+                OsdpTcpPort: osdp && _form.OsdpTransport != OsdpTransport.Serial
+                    ? _form.OsdpTcpPort
                     : null,
                 HasDisplay: osdp && _form.HasDisplay,
                 DisplayRows: osdp && _form.HasDisplay
@@ -417,6 +429,12 @@ public partial class DoorEditDialog
         public byte? OsdpAddress { get; set; }
 
         public string? OsdpSerialPort { get; set; }
+
+        public OsdpTransport OsdpTransport { get; set; } = OsdpTransport.Serial;
+
+        public string? OsdpTcpHost { get; set; }
+
+        public int? OsdpTcpPort { get; set; }
 
         public int? OsdpBaudRate { get; set; }
 

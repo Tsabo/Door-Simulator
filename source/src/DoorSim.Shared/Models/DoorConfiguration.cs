@@ -98,6 +98,14 @@ public record DoorConfiguration(
     // Range Integriti), so the mock reader can still show a realistic idle color.
     OsdpLedColor? OsdpDefaultLedColor = null,
 
+    // --- OSDP over IP ---
+    // Serial (default) keeps OsdpSerialPort/OsdpBaudRate in play. TcpListen uses OsdpTcpPort as
+    // the local listening port; TcpConnect dials OsdpTcpHost:OsdpTcpPort. The baud rate still
+    // applies in both TCP modes — it only paces the simulated timing.
+    OsdpTransport OsdpTransport = OsdpTransport.Serial,
+    string? OsdpTcpHost = null,
+    int? OsdpTcpPort = null,
+
     // --- Reader peripherals ---
     // HasDisplay is OSDP-only (Wiegand has no text channel): the mock reader renders an LCD
     // showing the panel's osdp_TEXT. DisplayRows/DisplayColumns size that LCD; null means

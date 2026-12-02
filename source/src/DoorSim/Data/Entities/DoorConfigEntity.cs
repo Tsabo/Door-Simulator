@@ -104,6 +104,14 @@ public class DoorConfigEntity
     // must resolve to the simulator's stock idle color (Off).
     public string? OsdpDefaultLedColor { get; set; }
 
+    // --- OSDP over IP ---
+    // Stored as a string like Protocol. Null (every pre-existing row) resolves to Serial.
+    public string? OsdpTransport { get; set; }
+
+    public string? OsdpTcpHost { get; set; }
+
+    public int? OsdpTcpPort { get; set; }
+
     // --- Reader peripherals ---
     public bool HasDisplay { get; set; }
 
@@ -174,6 +182,11 @@ public class DoorConfigEntity
         Enum.TryParse<OsdpLedColor>(OsdpDefaultLedColor, true, out var ledColor)
             ? ledColor
             : null,
+        Enum.TryParse<Shared.Models.OsdpTransport>(OsdpTransport, true, out var transport)
+            ? transport
+            : Shared.Models.OsdpTransport.Serial,
+        OsdpTcpHost,
+        OsdpTcpPort,
         HasDisplay,
         DisplayRows,
         DisplayColumns,
@@ -247,6 +260,10 @@ public class DoorConfigEntity
         OsdpConnectionTimeoutSeconds = dto.OsdpConnectionTimeoutSeconds;
         OsdpReplyTimeoutMilliseconds = dto.OsdpReplyTimeoutMilliseconds;
         OsdpDefaultLedColor = dto.OsdpDefaultLedColor?.ToString();
+
+        OsdpTransport = dto.OsdpTransport.ToString();
+        OsdpTcpHost = dto.OsdpTcpHost;
+        OsdpTcpPort = dto.OsdpTcpPort;
 
         HasDisplay = dto.HasDisplay;
         DisplayRows = dto.DisplayRows;

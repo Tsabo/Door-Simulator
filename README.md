@@ -32,7 +32,7 @@ then open `http://localhost:5000` (or `http://<host>:5000`).
 |----------|---------|-----|
 | Raspberry Pi (64-bit OS) | `doorsim_<version>_arm64.deb` | `sudo apt install ./doorsim_<version>_arm64.deb` — installs a systemd service; see [docs/PI_SETUP.md](docs/PI_SETUP.md#quick-install-from-a-release-deb) |
 | Debian / Ubuntu x64 | `doorsim_<version>_amd64.deb` | as above |
-| Windows x64 | `doorsim-<version>-win-x64.zip` | unzip, run `DoorSim.exe` |
+| Windows x64 | `doorsim-<version>-win-x64.zip` | unzip, run `DoorSim.exe` — or install as a [Windows service](#running-as-a-windows-service) |
 | macOS (Apple Silicon) | `doorsim-<version>-osx-arm64.tar.gz` | extract, `xattr -dr com.apple.quarantine doorsim-*` (the build isn't notarized), run `./DoorSim` |
 | Other Linux | `doorsim-<version>-linux-{x64,arm64}.tar.gz` | extract, run `./DoorSim` |
 | Docker | `ghcr.io/tsabo/doorsim` | `docker run -p 5000:5000 -v doorsim-data:/data ghcr.io/tsabo/doorsim` — see [docker-compose.example.yml](docker-compose.example.yml) for serial/GPIO passthrough (Wiegand in a container needs `/dev/gpiochip0`; on a Pi the `.deb` is simpler) |
@@ -43,7 +43,7 @@ library, door configuration and logs are kept in:
 | Platform | Location |
 |----------|----------|
 | Linux | `/var/lib/doorsim` (`~/.local/share/DoorSim` if that isn't writable) |
-| Windows | `%LOCALAPPDATA%\DoorSim` |
+| Windows | `%LOCALAPPDATA%\DoorSim` (`%ProgramData%\DoorSim` when running as a service) |
 | macOS | `~/Library/Application Support/DoorSim` |
 | Docker | the `/data` volume |
 
@@ -53,6 +53,37 @@ To use a different location, set `DOORSIM_DATA_DIR` or the `DataDirectory` setti
 boards work everywhere. Wiegand output and GPIO door contacts need a Raspberry
 Pi. On other hosts those options are disabled in the UI and rejected by the API
 and MCP tools. **Settings → Host** shows what the running server supports.
+
+## Running as a Windows service
+
+The Windows zip includes two scripts next to `DoorSim.exe`. From an **elevated**
+PowerShell prompt in the unzipped folder:
+
+```powershell
+.\install-service.ps1 -OpenFirewall   # registers "DoorSim", starts at boot, restarts on failure
+.\uninstall-service.ps1               # stops and removes it; data is kept
+```
+
+Useful options: `-Port` (firewall rule port, default 5000), `-DataDirectory`,
+`-Credential` (run as a specific account instead of LocalSystem) and `-NoStart`.
+Web UI address and other settings come from `appsettings.json`; put overrides in
+`appsettings.Production.json` beside the exe. Logs are in `%ProgramData%\DoorSim\logs`.
+Serial (RS-485) adapters work as a service; a door that waits for the panel to
+connect over IP also needs its TCP port allowed in Windows Firewall.
+
+## OSDP over IP
+
+Besides RS-485, an OSDP door can reach the panel over TCP. Pick the door's
+**OSDP Link** in the edit dialog:
+
+- **Wait for the panel to connect** (default for IP) — DoorSim listens on the
+  given TCP port on all interfaces and the panel connects to it.
+- **Connect out to the panel** — DoorSim dials the panel's host and port, and
+  redials every 2 seconds if the link drops. Use this for panels that listen.
+
+Address, advanced capabilities, card sends and door contacts behave exactly as
+over serial. The baud rate setting only paces simulated timing over IP. Two
+doors cannot listen on the same TCP port.
 
 ## Advanced OSDP settings
 
