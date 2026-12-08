@@ -61,6 +61,20 @@ case "$rid" in
         cp "$repo_root/scripts/windows/install-service.ps1" \
            "$repo_root/scripts/windows/uninstall-service.ps1" \
            "$archive_dir/"
+
+        # Code signing (Certum SimplySign) runs only when CERTUM_KEY_ID holds the certificate thumbprint
+        # and SimplySign Desktop is logged in. Without it the package is unsigned, as before.
+        # See docs/CODE_SIGNING.md.
+        if [ -n "${CERTUM_KEY_ID:-}" ]; then
+            echo "==> Signing Windows binaries and scripts"
+            sign_dir=$archive_dir
+            sign_script="$repo_root/scripts/windows/sign.ps1"
+            if command -v cygpath >/dev/null 2>&1; then
+                sign_dir=$(cygpath -w "$sign_dir")
+                sign_script=$(cygpath -w "$sign_script")
+            fi
+            pwsh -NoProfile -File "$sign_script" -Path "$sign_dir"
+        fi
         ;;
 esac
 

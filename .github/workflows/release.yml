@@ -60,8 +60,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - rid: win-x64
-            os: ubuntu-latest
           - rid: linux-x64
             os: ubuntu-latest
             deb: true
@@ -96,6 +94,50 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
             dist/*.deb
+          if-no-files-found: error
+
+  # Windows is packaged on its own Windows runner so it can be code-signed with the Certum certificate
+  # through SimplySign Desktop (see docs/CODE_SIGNING.md). Tag builds read the secrets from the
+  # "signing" environment; dry runs skip it and produce an unsigned package. Signing is also skipped,
+  # and the package left unsigned, until CERTUM_KEY_ID is set.
+  package-windows:
+    needs: [version, test]
+    runs-on: windows-latest
+    environment: ${{ github.ref_type == 'tag' && 'signing' || '' }}
+    env:
+      CERTUM_KEY_ID: ${{ secrets.CERTUM_KEY_ID }}
+      SIMPLYSIGN_URL: 'https://files.certum.eu/software/SimplySignDesktop/Windows/9.4.3.90/SimplySignDesktop-9.4.3.90-64-bit-en.msi'
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up build environment
+        uses: ./.github/actions/setup-build-env
+
+      - name: Cache SimplySign Desktop installer
+        if: env.CERTUM_KEY_ID != ''
+        uses: actions/cache@v6
+        with:
+          path: SimplySignDesktop.msi
+          key: simplysign-msi-${{ env.SIMPLYSIGN_URL }}
+
+      # Installs SimplySign Desktop and logs in with the TOTP, so the Certum certificate is in the store for signtool
+      - name: Set up Certum SimplySign
+        if: env.CERTUM_KEY_ID != ''
+        uses: dismine/windows-app-signing-setup-action@v1
+        with:
+          certum-username: ${{ secrets.CERTUM_USERNAME }}
+          certum-otp-uri: ${{ secrets.CERTUM_OTP_URI }}
+          certum-key-id: ${{ secrets.CERTUM_KEY_ID }}
+          simplysign-url: ${{ env.SIMPLYSIGN_URL }}
+
+      - name: Package
+        shell: bash
+        run: scripts/package.sh win-x64 ${{ needs.version.outputs.version }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-win-x64
+          path: dist/*.zip
           if-no-files-found: error
 
   docker:
@@ -144,7 +186,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [version, package, docker]
+    needs: [version, package, package-windows, docker]
     runs-on: ubuntu-latest
     permissions:
       contents: write
