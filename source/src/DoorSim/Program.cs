@@ -7,10 +7,37 @@ using DoorSim.OpenApi;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.OpenApi;
 using ModelContextProtocol.Protocol;
 using Scalar.AspNetCore;
 using Serilog;
+
+// Under the Service Control Manager there is no console, and the real logger is not built until
+// builder.Build(), so a failure (or hang) earlier than that leaves no trace beyond event 7009.
+// Write a bootstrap log to %ProgramData%\DoorSim\logs\startup-*.log so those cases are diagnosable.
+if (WindowsServiceHelpers.IsWindowsService())
+{
+    try
+    {
+        var bootstrapPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData,
+                Environment.SpecialFolderOption.Create),
+            "DoorSim", "logs", "startup-.log");
+
+        Log.Logger = new LoggerConfiguration()
+            .WriteTo.File(bootstrapPath, rollingInterval: RollingInterval.Day, retainedFileCountLimit: 3,
+                shared: true, flushToDiskInterval: TimeSpan.FromSeconds(1))
+            .CreateLogger();
+    }
+    catch
+    {
+        // Diagnostics must never be the reason the service fails to start.
+    }
+}
+
+Log.Information("DoorSim starting (pid {Pid}, base {Base}, cwd {Cwd})",
+    Environment.ProcessId, AppContext.BaseDirectory, Directory.GetCurrentDirectory());
 
 AppDomain.CurrentDomain.UnhandledException += (_, args) =>
 {
@@ -69,6 +96,8 @@ if (OperatingSystem.IsLinux() && Directory.Exists(etcConfigDirectory))
 
 // Database and log files live under one platform-appropriate root (see DataPaths).
 var dataDirectory = DataPaths.EnsureRoot(builder.Configuration);
+Log.Information("Builder created; data directory {DataDirectory}, content root {ContentRoot}",
+    dataDirectory, builder.Environment.ContentRootPath);
 
 // LogEventBus is constructed here, before UseSerilog, because Serilog sinks are built inside
 // the UseSerilog configuration lambda — which runs before builder.Build(), i.e. before the DI
@@ -227,7 +256,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 // Build
 // -------------------------------------------------------------------------
 
+Log.Information("Building host");
 var app = builder.Build();
+Log.Information("Host built; initializing database");
 
 // Initialize database schema
 await using (var scope = app.Services.CreateAsyncScope())
@@ -239,10 +270,13 @@ await using (var scope = app.Services.CreateAsyncScope())
     await DatabaseInitializer.InitializeAsync(db, logger);
 }
 
+Log.Information("Database initialized; loading settings and doors");
+
 // Load global simulation settings, then door configurations
 await app.Services.GetRequiredService<SimulationSettingsService>().LoadAsync();
 await app.Services.GetRequiredService<DynamicSimulatorBank>().LoadFromDbAsync();
 await app.Services.GetRequiredService<SimulationMetricsService>().LoadAsync();
+Log.Information("Settings and doors loaded");
 
 // -------------------------------------------------------------------------
 // Middleware
@@ -285,4 +319,5 @@ app.MapScalarApiReference(options => options.WithTitle("DoorSim API")); // UI at
 
 app.MapFallbackToFile("index.html");
 
+Log.Information("Startup complete; calling app.Run()");
 app.Run();
